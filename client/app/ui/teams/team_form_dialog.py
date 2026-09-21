@@ -22,6 +22,7 @@ from app.core.app_context import AppContext
 from app.models.dto import RoleCode, TeamDto
 from app.models.requests import TeamCreateRequest
 from app.utils.errors import humanize_error
+from app.utils.labels import ROLE_LABELS
 from app.workers.network_worker import run_async
 
 
@@ -78,7 +79,7 @@ class TeamFormDialog(QDialog):
         team_leads = [u for u in users if u.role.code == RoleCode.TEAM_LEAD]
         self._lead_combo.clear()
         if not team_leads:
-            self._lead_combo.addItem("Нет пользователей с ролью TEAM_LEAD", None)
+            self._lead_combo.addItem(f"Нет пользователей с ролью «{ROLE_LABELS[RoleCode.TEAM_LEAD]}»", None)
             return
         for user in team_leads:
             self._lead_combo.addItem(f"{user.login} ({user.email})", user.id)

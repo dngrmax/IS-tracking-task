@@ -24,6 +24,7 @@ from app.core.app_context import AppContext
 from app.models.dto import RoleCode, TaskDto, TaskStatusCode, UserDto
 from app.ui.tasks.task_form_dialog import TaskFormDialog
 from app.utils.errors import humanize_error
+from app.utils.labels import TASK_STATUS_LABELS
 from app.utils.qt_helpers import combo_enum_data
 from app.websocket.events import TaskEvent
 from app.workers.network_worker import run_async
@@ -48,7 +49,7 @@ class TasksWidget(QWidget):
         self._status_filter = QComboBox()
         self._status_filter.addItem("Все статусы", None)
         for status_code in TaskStatusCode:
-            self._status_filter.addItem(status_code.value, status_code)
+            self._status_filter.addItem(TASK_STATUS_LABELS[status_code], status_code)
         self._status_filter.currentIndexChanged.connect(lambda _i: self.refresh())
 
         self._refresh_button = QPushButton("Обновить")

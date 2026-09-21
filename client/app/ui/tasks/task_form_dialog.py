@@ -32,6 +32,7 @@ from app.core.exceptions import ApiError
 from app.models.dto import RoleCode, TaskDto, TaskStatusCode, UserBriefDto, UserDto
 from app.models.requests import TaskCreateRequest
 from app.utils.errors import humanize_error
+from app.utils.labels import TASK_STATUS_LABELS
 from app.utils.qt_helpers import combo_enum_data
 from app.workers.network_worker import run_async
 
@@ -84,7 +85,7 @@ class TaskFormDialog(QDialog):
 
         self._status_combo = QComboBox()
         for status_code in TaskStatusCode:
-            self._status_combo.addItem(status_code.value, status_code)
+            self._status_combo.addItem(TASK_STATUS_LABELS[status_code], status_code)
         if self._task:
             index = self._status_combo.findData(self._task.status.code)
             if index >= 0:

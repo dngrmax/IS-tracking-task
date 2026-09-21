@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from app.core.app_context import AppContext
 from app.models.dto import RoleCode, UserDto, UserStatus
 from app.utils.errors import humanize_error
+from app.utils.labels import ROLE_LABELS, USER_STATUS_LABELS
 from app.utils.qt_helpers import combo_enum_data
 from app.websocket.events import UserEvent
 from app.workers.network_worker import run_async
@@ -129,7 +130,7 @@ class UsersWidget(QWidget):
             user.email,
             user.login,
             user.role.name,
-            user.status.value,
+            USER_STATUS_LABELS[user.status],
             "да" if user.is_active else "нет",
         ]
         for column, value in enumerate(values):
@@ -192,13 +193,14 @@ class UsersWidget(QWidget):
         if user is None:
             return
         roles = list(RoleCode)
+        labels = [ROLE_LABELS[r] for r in roles]
         current_index = roles.index(user.role.code) if user.role.code in roles else 0
         choice, ok = QInputDialog.getItem(
-            self, "Изменить роль", f"Новая роль для {user.login}:", [r.value for r in roles], current_index, False
+            self, "Изменить роль", f"Новая роль для {user.login}:", labels, current_index, False
         )
         if not ok:
             return
-        new_role = RoleCode(choice)
+        new_role = roles[labels.index(choice)]
         self._run(
             lambda: self._context.users_api.update_user(user.id, role_code=new_role),
             "Не удалось изменить роль",
