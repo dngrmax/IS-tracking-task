@@ -1,0 +1,61 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.models.enums import TaskStatusCode
+from app.schemas.user import UserBrief
+
+
+class TaskStatusRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: TaskStatusCode
+    name: str
+    is_final: bool
+
+
+class TaskCreate(BaseModel):
+    title: str
+    description: str | None = None
+    assignee_id: int
+    due_date: datetime | None = None
+
+    @field_validator("title")
+    @classmethod
+    def title_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Название задачи не может быть пустым")
+        if len(value) > 200:
+            raise ValueError("Название задачи не должно превышать 200 символов")
+        return value
+
+
+class TaskUpdate(BaseModel):
+    """Поля задачи, доступные для изменения.
+
+    Какие именно поля разрешено менять — определяет TaskService в зависимости
+    от роли текущего пользователя. Незаданные поля (см. model_fields_set)
+    не изменяются.
+    """
+
+    title: str | None = None
+    description: str | None = None
+    assignee_id: int | None = None
+    due_date: datetime | None = None
+    status_code: TaskStatusCode | None = None
+
+
+class TaskRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    description: str | None
+    creator: UserBrief
+    assignee: UserBrief
+    status: TaskStatusRead
+    created_at: datetime
+    due_date: datetime | None
+    completed_at: datetime | None

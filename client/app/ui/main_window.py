@@ -1,0 +1,112 @@
+"""Главное окно: верхняя панель (пользователь/выход), вкладки, индикатор
+
+состояния WebSocket-соединения в статус-баре. Композиционный корень для
+подключения сигналов WebSocketClient к конкретным виджетам (TasksWidget,
+UsersWidget) — сам WebSocketClient ничего не знает про QWidget.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
+
+from app.api.auth_api import SESSION_COOKIE_NAME
+from app.core.app_context import AppContext
+from app.models.dto import RoleCode, UserDto
+from app.ui.tasks.tasks_widget import TasksWidget
+from app.ui.teams.teams_widget import TeamsWidget
+from app.ui.users.users_widget import UsersWidget
+from app.workers.network_worker import run_async
+
+
+class MainWindow(QMainWindow):
+    logout_finished = Signal()
+
+    def __init__(self, context: AppContext, user: UserDto, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._context = context
+        self._user = user
+        self.setWindowTitle("Учёт выполнения задач")
+        self.resize(900, 600)
+
+        self._users_widget: UsersWidget | None = None
+        self._build_ui()
+        self._connect_websocket()
+        self._start_websocket()
+
+    def _build_ui(self) -> None:
+        central = QWidget()
+        layout = QVBoxLayout(central)
+
+        top_bar = QHBoxLayout()
+        top_bar.addWidget(QLabel(f"<b>{self._user.login}</b> ({self._user.role.name})"))
+        top_bar.addStretch()
+        logout_button = QPushButton("Выход")
+        logout_button.clicked.connect(self._on_logout)
+        top_bar.addWidget(logout_button)
+        layout.addLayout(top_bar)
+
+        tabs = QTabWidget()
+        self._tasks_widget = TasksWidget(self._context, self._user)
+        tabs.addTab(self._tasks_widget, "Задачи")
+
+        if self._user.role.code == RoleCode.ADMIN:
+            self._users_widget = UsersWidget(self._context)
+            tabs.addTab(self._users_widget, "Пользователи")
+            tabs.addTab(TeamsWidget(self._context), "Команды")
+
+        layout.addWidget(tabs)
+        self.setCentralWidget(central)
+
+        self._connection_label = QLabel("Соединение: —")
+        self.statusBar().addPermanentWidget(self._connection_label)
+
+    def _connect_websocket(self) -> None:
+        """Подключается к сигналам общего (пережившего logout/login) WebSocketClient.
+
+        Важно использовать настоящие bound methods `self`, а не лямбды: `ws_client`
+        — это один и тот же долгоживущий объект в AppContext на весь процесс, а
+        MainWindow пересоздаётся при каждом входе. Qt автоматически отключает
+        соединение, когда QObject-получатель (то есть это MainWindow) уничтожается
+        — но только если получатель зарегистрирован как настоящий слот (bound
+        method), а не как замыкание лямбды поверх self. С лямбдой соединение
+        осталось бы висеть на ws_client и после закрытия окна, а при следующем
+        событии обратилось бы к уже удалённому QLabel — именно так проявлялся
+        баг "logout иногда вылетает".
+        """
+        ws = self._context.ws_client
+        ws.connected.connect(self._on_ws_connected)
+        ws.disconnected.connect(self._on_ws_disconnected)
+        ws.connection_error.connect(self._on_ws_connection_error)
+        ws.task_event.connect(self._tasks_widget.handle_task_event)
+        if self._users_widget is not None:
+            ws.user_event.connect(self._users_widget.handle_user_event)
+
+    def _on_ws_connected(self) -> None:
+        self._connection_label.setText("Соединение: подключено")
+
+    def _on_ws_disconnected(self) -> None:
+        self._connection_label.setText("Соединение: переподключение...")
+
+    def _on_ws_connection_error(self, message: str) -> None:
+        self._connection_label.setText(f"Соединение: ошибка ({message})")
+
+    def _start_websocket(self) -> None:
+        token = self._context.http_client.cookie_value(SESSION_COOKIE_NAME)
+        if token is not None:
+            self._context.ws_client.start(token)
+
+    def _on_logout(self) -> None:
+        self.setEnabled(False)
+        run_async(
+            self._context.thread_pool,
+            self._context.auth_api.logout,
+            lambda _result: self._finish_logout(),
+            lambda _exc: self._finish_logout(),
+        )
+
+    def _finish_logout(self) -> None:
+        self._context.ws_client.stop()
+        self._context.session.clear()
+        self.setEnabled(True)
+        self.logout_finished.emit()

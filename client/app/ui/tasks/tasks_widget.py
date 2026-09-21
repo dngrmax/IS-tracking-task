@@ -1,0 +1,177 @@
+"""Список задач: HTTP для первоначальной загрузки, WebSocket — для точечных
+
+обновлений без перезапроса всего списка (см. handle_task_event).
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.core.app_context import AppContext
+from app.models.dto import RoleCode, TaskDto, TaskStatusCode, UserDto
+from app.ui.tasks.task_form_dialog import TaskFormDialog
+from app.utils.errors import humanize_error
+from app.utils.qt_helpers import combo_enum_data
+from app.websocket.events import TaskEvent
+from app.workers.network_worker import run_async
+
+_COLUMNS = ["ID", "Название", "Исполнитель", "Статус", "Срок"]
+_TASK_ID_ROLE = Qt.ItemDataRole.UserRole
+_CAN_MANAGE_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
+
+
+class TasksWidget(QWidget):
+    def __init__(self, context: AppContext, current_user: UserDto, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._context = context
+        self._current_user = current_user
+        self._tasks: dict[int, TaskDto] = {}
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self) -> None:
+        can_manage = self._current_user.role.code in _CAN_MANAGE_ROLES
+
+        self._status_filter = QComboBox()
+        self._status_filter.addItem("Все статусы", None)
+        for status_code in TaskStatusCode:
+            self._status_filter.addItem(status_code.value, status_code)
+        self._status_filter.currentIndexChanged.connect(lambda _i: self.refresh())
+
+        self._refresh_button = QPushButton("Обновить")
+        self._refresh_button.clicked.connect(self.refresh)
+
+        self._create_button = QPushButton("Создать задачу")
+        self._create_button.setVisible(can_manage)
+        self._create_button.clicked.connect(self._on_create)
+
+        toolbar = QHBoxLayout()
+        toolbar.addWidget(QLabel("Статус:"))
+        toolbar.addWidget(self._status_filter)
+        toolbar.addWidget(self._refresh_button)
+        toolbar.addStretch()
+        toolbar.addWidget(self._create_button)
+
+        self._table = QTableWidget(0, len(_COLUMNS))
+        self._table.setHorizontalHeaderLabels(_COLUMNS)
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._table.verticalHeader().setVisible(False)
+        self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._table.doubleClicked.connect(lambda _index: self._open_selected())
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(toolbar)
+        layout.addWidget(self._table)
+
+    def refresh(self) -> None:
+        status_code = combo_enum_data(self._status_filter, TaskStatusCode)
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.tasks_api.list_tasks(status_code),
+            self._on_loaded,
+            self._on_load_failed,
+        )
+
+    def _on_loaded(self, result: object) -> None:
+        tasks = result if isinstance(result, list) else []
+        self._tasks = {task.id: task for task in tasks}
+        self._render_rows(sorted(self._tasks.values(), key=lambda t: t.id, reverse=True))
+
+    def _on_load_failed(self, exc: Exception) -> None:
+        QMessageBox.warning(self, "Не удалось загрузить задачи", humanize_error(exc))
+
+    def _render_rows(self, tasks: list[TaskDto]) -> None:
+        self._table.setRowCount(0)
+        for task in tasks:
+            self._append_row(task)
+
+    def _append_row(self, task: TaskDto) -> None:
+        row = self._table.rowCount()
+        self._table.insertRow(row)
+        self._set_row(row, task)
+
+    def _set_row(self, row: int, task: TaskDto) -> None:
+        due = task.due_date.astimezone().strftime("%d.%m.%Y %H:%M") if task.due_date else "—"
+
+        values = [str(task.id), task.title, task.assignee.login, task.status.name, due]
+        for column, value in enumerate(values):
+            item = QTableWidgetItem(value)
+            if column == 0:
+                item.setData(_TASK_ID_ROLE, task.id)
+            self._table.setItem(row, column, item)
+
+    def _find_row(self, task_id: int) -> int | None:
+        for row in range(self._table.rowCount()):
+            item = self._table.item(row, 0)
+            if item is not None and item.data(_TASK_ID_ROLE) == task_id:
+                return row
+        return None
+
+    def _matches_filter(self, task: TaskDto) -> bool:
+        selected = combo_enum_data(self._status_filter, TaskStatusCode)
+        return selected is None or task.status.code == selected
+
+    def upsert_task(self, task: TaskDto) -> None:
+        self._tasks[task.id] = task
+        row = self._find_row(task.id)
+        if not self._matches_filter(task):
+            if row is not None:
+                self._table.removeRow(row)
+            return
+        if row is not None:
+            self._set_row(row, task)
+        else:
+            self._append_row(task)
+
+    def remove_task(self, task_id: int) -> None:
+        self._tasks.pop(task_id, None)
+        row = self._find_row(task_id)
+        if row is not None:
+            self._table.removeRow(row)
+
+    def handle_task_event(self, event: TaskEvent) -> None:
+        if event.name == "task.deleted":
+            self.remove_task(event.task.id)
+        else:
+            self.upsert_task(event.task)
+
+    def _selected_task(self) -> TaskDto | None:
+        row = self._table.currentRow()
+        if row < 0:
+            return None
+        item = self._table.item(row, 0)
+        if item is None:
+            return None
+        return self._tasks.get(item.data(_TASK_ID_ROLE))
+
+    def _open_selected(self) -> None:
+        task = self._selected_task()
+        if task is None:
+            return
+        dialog = TaskFormDialog(self._context, self._current_user, task, self)
+        dialog.exec()
+        if dialog.deleted_task_id is not None:
+            self.remove_task(dialog.deleted_task_id)
+        elif dialog.result_task is not None:
+            self.upsert_task(dialog.result_task)
+
+    def _on_create(self) -> None:
+        dialog = TaskFormDialog(self._context, self._current_user, None, self)
+        dialog.exec()
+        if dialog.result_task is not None:
+            self.upsert_task(dialog.result_task)

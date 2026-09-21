@@ -1,0 +1,296 @@
+"""Диалог создания/редактирования задачи.
+
+Показывает только то, что позволяет роль пользователя: WORKER видит все
+поля заблокированными, кроме статуса. Это исключительно удобство
+интерфейса (см. SERVER.md/CLIENT.md — "клиент может скрывать недоступные
+кнопки, но это не считается защитой") — реальная проверка прав всегда на
+сервере, и любая попытка обойти ограничение просто вернёт 403 от API.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from PySide6.QtCore import QDateTime
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDateTimeEdit,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QTextEdit,
+    QVBoxLayout,
+)
+
+from app.core.app_context import AppContext
+from app.core.exceptions import ApiError
+from app.models.dto import RoleCode, TaskDto, TaskStatusCode, UserBriefDto, UserDto
+from app.models.requests import TaskCreateRequest
+from app.utils.errors import humanize_error
+from app.utils.qt_helpers import combo_enum_data
+from app.workers.network_worker import run_async
+
+_EDITOR_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
+
+
+class TaskFormDialog(QDialog):
+    """Возвращает результат через `result_task`/`deleted_task_id` после exec()."""
+
+    def __init__(self, context: AppContext, current_user: UserDto, task: TaskDto | None, parent=None) -> None:
+        super().__init__(parent)
+        self._context = context
+        self._current_user = current_user
+        self._task = task
+        self._is_create = task is None
+        self._can_edit_fields = current_user.role.code in _EDITOR_ROLES
+        self._can_delete = (not self._is_create) and self._can_edit_fields
+
+        self.result_task: TaskDto | None = None
+        self.deleted_task_id: int | None = None
+
+        self.setWindowTitle("Новая задача" if self._is_create else f"Задача №{task.id}")
+        self.setMinimumWidth(420)
+        self._build_ui()
+        if self._can_edit_fields:
+            self._load_assignable_users()
+
+    def _build_ui(self) -> None:
+        self._title_edit = QLineEdit(self._task.title if self._task else "")
+        self._title_edit.setEnabled(self._can_edit_fields)
+
+        self._description_edit = QTextEdit(self._task.description or "" if self._task else "")
+        self._description_edit.setEnabled(self._can_edit_fields)
+        self._description_edit.setFixedHeight(90)
+
+        self._assignee_combo = QComboBox()
+        self._assignee_combo.setEnabled(self._can_edit_fields)
+        self._assignee_combo.addItem("Загрузка сотрудников...", None)
+
+        self._due_checkbox = QCheckBox("Указать срок выполнения")
+        self._due_checkbox.setEnabled(self._can_edit_fields)
+        self._due_edit = QDateTimeEdit(QDateTime.currentDateTime().addDays(1))
+        self._due_edit.setCalendarPopup(True)
+        self._due_edit.setEnabled(False)
+        self._due_checkbox.toggled.connect(self._due_edit.setEnabled)
+        if self._task and self._task.due_date:
+            self._due_checkbox.setChecked(True)
+            self._due_edit.setDateTime(QDateTime(self._task.due_date))
+        self._due_checkbox.setEnabled(self._can_edit_fields)
+
+        self._status_combo = QComboBox()
+        for status_code in TaskStatusCode:
+            self._status_combo.addItem(status_code.value, status_code)
+        if self._task:
+            index = self._status_combo.findData(self._task.status.code)
+            if index >= 0:
+                self._status_combo.setCurrentIndex(index)
+
+        form = QFormLayout()
+        form.addRow("Название:", self._title_edit)
+        form.addRow("Описание:", self._description_edit)
+        form.addRow("Исполнитель:", self._assignee_combo)
+        form.addRow("", self._due_checkbox)
+        form.addRow("Срок:", self._due_edit)
+        if not self._is_create:
+            form.addRow("Статус:", self._status_combo)
+            form.addRow("Создатель:", QLabel(f"{self._task.creator.login} ({self._task.creator.email})"))
+            form.addRow("Создана:", QLabel(_format_dt(self._task.created_at)))
+            form.addRow(
+                "Завершена:",
+                QLabel(_format_dt(self._task.completed_at) if self._task.completed_at else "—"),
+            )
+
+        self._error_label = QLabel("")
+        self._error_label.setStyleSheet("color: #c0392b;")
+        self._error_label.setWordWrap(True)
+        self._error_label.hide()
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self._on_save)
+        buttons.rejected.connect(self.reject)
+        self._save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self._error_label)
+
+        if self._can_delete:
+            self._delete_button = QPushButton("Удалить задачу")
+            self._delete_button.clicked.connect(self._on_delete)
+            layout.addWidget(self._delete_button)
+
+        layout.addWidget(buttons)
+
+    def _load_assignable_users(self) -> None:
+        """ADMIN выбирает исполнителя из всех пользователей (GET /users).
+
+        TEAM_LEAD не имеет доступа к GET /users (только ADMIN) — вместо
+        этого подтягивает свои команды через GET /teams (сервер сам
+        отдаёт только команды, которыми руководит текущий пользователь) и
+        объединяет их участников в один список кандидатов.
+        """
+        if self._current_user.role.code == RoleCode.ADMIN:
+            run_async(
+                self._context.thread_pool,
+                self._context.users_api.list_users,
+                self._on_users_loaded,
+                self._on_users_load_failed,
+            )
+        else:
+            run_async(
+                self._context.thread_pool,
+                self._context.teams_api.list_teams,
+                self._on_teams_loaded,
+                self._on_users_load_failed,
+            )
+
+    def _on_teams_loaded(self, result: object) -> None:
+        teams = result if isinstance(result, list) else []
+        members_by_id: dict[int, UserBriefDto] = {}
+        for team in teams:
+            for member in team.members:
+                members_by_id[member.id] = member
+        self._populate_assignee_combo(list(members_by_id.values()))
+
+    def _on_users_loaded(self, result: object) -> None:
+        users = result if isinstance(result, list) else []
+        self._populate_assignee_combo(users)
+
+    def _populate_assignee_combo(self, users: list[UserDto] | list[UserBriefDto]) -> None:
+        self._assignee_combo.clear()
+        for user in users:
+            self._assignee_combo.addItem(f"{user.login} ({user.email})", user.id)
+        current_assignee_id = self._task.assignee.id if self._task else None
+        if current_assignee_id is not None:
+            index = self._assignee_combo.findData(current_assignee_id)
+            if index >= 0:
+                self._assignee_combo.setCurrentIndex(index)
+            else:
+                self._assignee_combo.addItem(
+                    f"{self._task.assignee.login} ({self._task.assignee.email})", current_assignee_id
+                )
+                self._assignee_combo.setCurrentIndex(self._assignee_combo.count() - 1)
+
+    def _on_users_load_failed(self, exc: Exception) -> None:
+        self._assignee_combo.clear()
+        self._assignee_combo.addItem("Не удалось загрузить список сотрудников", None)
+        self._show_error(humanize_error(exc))
+
+    def _on_save(self) -> None:
+        self._set_busy(True)
+        if self._is_create:
+            self._submit_create()
+        else:
+            self._submit_update()
+
+    def _submit_create(self) -> None:
+        title = self._title_edit.text().strip()
+        assignee_id = self._assignee_combo.currentData()
+        if not title:
+            self._set_busy(False)
+            self._show_error("Введите название задачи.")
+            return
+        if assignee_id is None:
+            self._set_busy(False)
+            self._show_error("Выберите исполнителя.")
+            return
+
+        request = TaskCreateRequest(
+            title=title,
+            assignee_id=int(assignee_id),
+            description=self._description_edit.toPlainText().strip() or None,
+            due_date=self._selected_due_date(),
+        )
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.tasks_api.create_task(request),
+            self._on_save_success,
+            self._on_save_failed,
+        )
+
+    def _submit_update(self) -> None:
+        assert self._task is not None
+        status_code = combo_enum_data(self._status_combo, TaskStatusCode)
+        assert status_code is not None  # в комбобоксе всегда выбран один из статусов
+
+        kwargs: dict[str, object] = {"status_code": status_code}
+        if self._can_edit_fields:
+            kwargs["title"] = self._title_edit.text().strip()
+            kwargs["description"] = self._description_edit.toPlainText().strip() or None
+            assignee_id = self._assignee_combo.currentData()
+            if assignee_id is not None:
+                kwargs["assignee_id"] = int(assignee_id)
+            kwargs["due_date"] = self._selected_due_date()
+
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.tasks_api.update_task(self._task.id, **kwargs),
+            self._on_save_success,
+            self._on_save_failed,
+        )
+
+    def _selected_due_date(self) -> datetime | None:
+        if not self._due_checkbox.isChecked():
+            return None
+        return self._due_edit.dateTime().toPython()
+
+    def _on_save_success(self, result: object) -> None:
+        self._set_busy(False)
+        if isinstance(result, TaskDto):
+            self.result_task = result
+        self.accept()
+
+    def _on_save_failed(self, exc: Exception) -> None:
+        self._set_busy(False)
+        self._show_error(_task_error_message(exc))
+
+    def _on_delete(self) -> None:
+        assert self._task is not None
+        confirm = QMessageBox.question(
+            self,
+            "Удаление задачи",
+            f'Удалить задачу "{self._task.title}"?',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if confirm != QMessageBox.StandardButton.Yes:
+            return
+
+        task_id = self._task.id
+        self._set_busy(True)
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.tasks_api.delete_task(task_id),
+            lambda _result: self._on_delete_success(task_id),
+            self._on_save_failed,
+        )
+
+    def _on_delete_success(self, task_id: int) -> None:
+        self._set_busy(False)
+        self.deleted_task_id = task_id
+        self.accept()
+
+    def _set_busy(self, busy: bool) -> None:
+        self._save_button.setEnabled(not busy)
+        if self._can_delete:
+            self._delete_button.setEnabled(not busy)
+
+    def _show_error(self, message: str) -> None:
+        self._error_label.setText(message)
+        self._error_label.show()
+
+
+def _task_error_message(exc: Exception) -> str:
+    if isinstance(exc, ApiError) and exc.status_code == 404:
+        return "Задача не найдена — возможно, её уже удалили."
+    return humanize_error(exc)
+
+
+def _format_dt(value: datetime | None) -> str:
+    if value is None:
+        return "—"
+    return value.astimezone().strftime("%d.%m.%Y %H:%M")
