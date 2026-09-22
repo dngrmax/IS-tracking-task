@@ -12,9 +12,15 @@ class TasksApi:
     def __init__(self, http_client: HttpClient) -> None:
         self._http = http_client
 
-    def list_tasks(self, status_code: TaskStatusCode | None = None) -> list[TaskDto]:
-        params = {"status_filter": status_code.value} if status_code is not None else None
-        body = cast(list[object], self._http.get("/tasks", params=params))
+    def list_tasks(
+        self, status_code: TaskStatusCode | None = None, team_id: int | None = None
+    ) -> list[TaskDto]:
+        params: dict[str, str] = {}
+        if status_code is not None:
+            params["status_filter"] = status_code.value
+        if team_id is not None:
+            params["team_id"] = str(team_id)
+        body = cast(list[object], self._http.get("/tasks", params=params or None))
         return [TaskDto.from_dict(cast(JsonObject, item)) for item in body]
 
     def get_task(self, task_id: int) -> TaskDto:
@@ -34,6 +40,7 @@ class TasksApi:
         assignee_id: int | Unset = UNSET,
         due_date: datetime | None | Unset = UNSET,
         status_code: TaskStatusCode | Unset = UNSET,
+        team_id: int | None | Unset = UNSET,
     ) -> TaskDto:
         payload = build_task_update_payload(
             title=title,
@@ -41,6 +48,7 @@ class TasksApi:
             assignee_id=assignee_id,
             due_date=due_date,
             status_code=status_code,
+            team_id=team_id,
         )
         body = cast(JsonObject, self._http.patch(f"/tasks/{task_id}", payload))
         return TaskDto.from_dict(body)

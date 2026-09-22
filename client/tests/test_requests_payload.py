@@ -1,5 +1,6 @@
 from app.models.dto import RoleCode, TaskStatusCode
 from app.models.requests import (
+    TaskCreateRequest,
     build_task_update_payload,
     build_team_update_payload,
     build_user_update_payload,
@@ -19,6 +20,26 @@ def test_task_update_payload_includes_explicit_none_description() -> None:
 def test_task_update_payload_includes_all_provided_fields() -> None:
     payload = build_task_update_payload(title="Новое название", assignee_id=5)
     assert payload == {"title": "Новое название", "assignee_id": 5}
+
+
+def test_task_update_payload_includes_team_id_when_set() -> None:
+    payload = build_task_update_payload(team_id=3)
+    assert payload == {"team_id": 3}
+
+
+def test_task_update_payload_includes_explicit_none_team_id() -> None:
+    payload = build_task_update_payload(team_id=None)
+    assert payload == {"team_id": None}
+
+
+def test_task_create_request_includes_team_id() -> None:
+    request = TaskCreateRequest(title="Задача", assignee_id=2, team_id=7)
+    assert request.to_dict()["team_id"] == 7
+
+
+def test_task_create_request_defaults_team_id_to_none() -> None:
+    request = TaskCreateRequest(title="Задача", assignee_id=2)
+    assert request.to_dict()["team_id"] is None
 
 
 def test_user_update_payload_omits_unset_fields() -> None:

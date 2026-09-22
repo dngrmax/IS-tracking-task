@@ -29,6 +29,7 @@ from app.core.app_context import AppContext
 from app.models.dto import TeamDto
 from app.ui.teams.team_form_dialog import TeamFormDialog
 from app.utils.errors import humanize_error
+from app.utils.user_filters import is_pickable_user
 from app.workers.network_worker import run_async
 
 _TEAM_COLUMNS = ["ID", "Название", "Тимлид"]
@@ -225,7 +226,11 @@ class TeamsWidget(QWidget):
 
     def _prompt_add_member(self, team_id: int, result: object, current_member_ids: set[int]) -> None:
         users = result if isinstance(result, list) else []
-        candidates = [u for u in users if u.id not in current_member_ids]
+        candidates = [
+            u
+            for u in users
+            if u.id not in current_member_ids and is_pickable_user(u.is_active, u.status)
+        ]
         if not candidates:
             QMessageBox.information(self, "Добавление участника", "Нет доступных пользователей для добавления.")
             return

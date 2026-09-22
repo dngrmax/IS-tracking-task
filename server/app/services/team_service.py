@@ -3,7 +3,7 @@ from app.core.logging import get_logger
 from app.models.enums import RoleCode
 from app.models.team import Team
 from app.models.team_membership import TeamMembership
-from app.models.user import User
+from app.models.user import User, UserStatus
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.team import TeamCreate, TeamUpdate
@@ -30,6 +30,14 @@ class TeamService:
         if current_user.role.code == RoleCode.ADMIN.value:
             return await self._teams.list_all()
         return await self._teams.list_led_by(current_user.id)
+
+    async def list_my_teams(self, current_user: User) -> list[Team]:
+        """Команды, в которых текущий пользователь состоит участником
+
+        (team_memberships), независимо от того, руководит ли он ими —
+        доступно любой роли, в т.ч. WORKER, у которого нет доступа к list_teams.
+        """
+        return await self._teams.list_by_user(current_user.id)
 
     async def get_team(self, current_user: User, team_id: int) -> Team:
         team = await self._get_or_404(team_id)
@@ -79,6 +87,7 @@ class TeamService:
         user = await self._users.get_by_id(user_id)
         if user is None:
             raise NotFoundError("Пользователь не найден")
+        self._ensure_pickable(user)
         if await self._teams.get_membership(team_id, user_id) is not None:
             raise ConflictError("Пользователь уже состоит в этой команде")
 
@@ -113,4 +122,14 @@ class TeamService:
             raise NotFoundError("Пользователь не найден")
         if user.role.code != RoleCode.TEAM_LEAD.value:
             raise BadRequestError("Тимлидом команды может быть только пользователь с ролью TEAM_LEAD")
+        self._ensure_pickable(user)
         return user
+
+    def _ensure_pickable(self, user: User) -> None:
+        """Деактивированного или отклонённого пользователя нельзя добавить в
+
+        команду или назначить тимлидом — клиент скрывает таких пользователей
+        в комбобоксах, реальная проверка здесь, на сервере.
+        """
+        if not user.is_active or user.status == UserStatus.REJECTED:
+            raise BadRequestError("Нельзя выбрать деактивированного или отклонённого пользователя")

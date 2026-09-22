@@ -29,10 +29,11 @@ async def create_task(
 @router.get("", response_model=list[TaskRead])
 async def list_tasks(
     status_filter: TaskStatusCode | None = None,
+    team_id: int | None = None,
     current_user: User = Depends(get_current_user),
     task_service: TaskService = Depends(get_task_service),
 ) -> list[Task]:
-    return await task_service.list_tasks(current_user, status_code=status_filter)
+    return await task_service.list_tasks(current_user, status_code=status_filter, team_id=team_id)
 
 
 @router.get("/{task_id}", response_model=TaskRead)

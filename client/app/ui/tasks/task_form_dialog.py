@@ -34,6 +34,7 @@ from app.models.requests import TaskCreateRequest
 from app.utils.errors import humanize_error
 from app.utils.labels import TASK_STATUS_LABELS
 from app.utils.qt_helpers import combo_enum_data
+from app.utils.user_filters import is_pickable_user
 from app.workers.network_worker import run_async
 
 _EDITOR_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
@@ -59,6 +60,7 @@ class TaskFormDialog(QDialog):
         self._build_ui()
         if self._can_edit_fields:
             self._load_assignable_users()
+            self._load_team_options()
 
     def _build_ui(self) -> None:
         self._title_edit = QLineEdit(self._task.title if self._task else "")
@@ -71,6 +73,14 @@ class TaskFormDialog(QDialog):
         self._assignee_combo = QComboBox()
         self._assignee_combo.setEnabled(self._can_edit_fields)
         self._assignee_combo.addItem("Загрузка сотрудников...", None)
+
+        self._team_combo = QComboBox()
+        self._team_combo.setEnabled(self._can_edit_fields)
+        if self._can_edit_fields:
+            self._team_combo.addItem("Загрузка команд...", None)
+        else:
+            current_team = self._task.team if self._task else None
+            self._team_combo.addItem(current_team.name if current_team else "Без команды", None)
 
         self._due_checkbox = QCheckBox("Указать срок выполнения")
         self._due_checkbox.setEnabled(self._can_edit_fields)
@@ -95,6 +105,7 @@ class TaskFormDialog(QDialog):
         form.addRow("Название:", self._title_edit)
         form.addRow("Описание:", self._description_edit)
         form.addRow("Исполнитель:", self._assignee_combo)
+        form.addRow("Команда:", self._team_combo)
         form.addRow("", self._due_checkbox)
         form.addRow("Срок:", self._due_edit)
         if not self._is_create:
@@ -155,12 +166,15 @@ class TaskFormDialog(QDialog):
         members_by_id: dict[int, UserBriefDto] = {}
         for team in teams:
             for member in team.members:
-                members_by_id[member.id] = member
+                if is_pickable_user(member.is_active, member.status):
+                    members_by_id[member.id] = member
         self._populate_assignee_combo(list(members_by_id.values()))
 
     def _on_users_loaded(self, result: object) -> None:
         users = result if isinstance(result, list) else []
-        self._populate_assignee_combo(users)
+        self._populate_assignee_combo(
+            [user for user in users if is_pickable_user(user.is_active, user.status)]
+        )
 
     def _populate_assignee_combo(self, users: list[UserDto] | list[UserBriefDto]) -> None:
         self._assignee_combo.clear()
@@ -182,6 +196,34 @@ class TaskFormDialog(QDialog):
         self._assignee_combo.addItem("Не удалось загрузить список сотрудников", None)
         self._show_error(humanize_error(exc))
 
+    def _load_team_options(self) -> None:
+        run_async(
+            self._context.thread_pool,
+            self._context.teams_api.list_teams,
+            self._on_team_options_loaded,
+            self._on_team_options_load_failed,
+        )
+
+    def _on_team_options_loaded(self, result: object) -> None:
+        teams = result if isinstance(result, list) else []
+        self._team_combo.clear()
+        self._team_combo.addItem("Без команды", None)
+        for team in teams:
+            self._team_combo.addItem(team.name, team.id)
+        current_team_id = self._task.team.id if self._task and self._task.team else None
+        if current_team_id is not None:
+            index = self._team_combo.findData(current_team_id)
+            if index >= 0:
+                self._team_combo.setCurrentIndex(index)
+            else:
+                self._team_combo.addItem(self._task.team.name, current_team_id)
+                self._team_combo.setCurrentIndex(self._team_combo.count() - 1)
+
+    def _on_team_options_load_failed(self, exc: Exception) -> None:
+        self._team_combo.clear()
+        self._team_combo.addItem("Не удалось загрузить список команд", None)
+        self._show_error(humanize_error(exc))
+
     def _on_save(self) -> None:
         self._set_busy(True)
         if self._is_create:
@@ -201,11 +243,13 @@ class TaskFormDialog(QDialog):
             self._show_error("Выберите исполнителя.")
             return
 
+        team_id = self._team_combo.currentData()
         request = TaskCreateRequest(
             title=title,
             assignee_id=int(assignee_id),
             description=self._description_edit.toPlainText().strip() or None,
             due_date=self._selected_due_date(),
+            team_id=int(team_id) if team_id is not None else None,
         )
         run_async(
             self._context.thread_pool,
@@ -227,6 +271,8 @@ class TaskFormDialog(QDialog):
             if assignee_id is not None:
                 kwargs["assignee_id"] = int(assignee_id)
             kwargs["due_date"] = self._selected_due_date()
+            team_id = self._team_combo.currentData()
+            kwargs["team_id"] = int(team_id) if team_id is not None else None
 
         run_async(
             self._context.thread_pool,

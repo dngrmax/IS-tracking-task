@@ -23,6 +23,7 @@ from app.models.dto import RoleCode, TeamDto
 from app.models.requests import TeamCreateRequest
 from app.utils.errors import humanize_error
 from app.utils.labels import ROLE_LABELS
+from app.utils.user_filters import is_pickable_user
 from app.workers.network_worker import run_async
 
 
@@ -76,7 +77,11 @@ class TeamFormDialog(QDialog):
 
     def _on_users_loaded(self, result: object) -> None:
         users = result if isinstance(result, list) else []
-        team_leads = [u for u in users if u.role.code == RoleCode.TEAM_LEAD]
+        team_leads = [
+            u
+            for u in users
+            if u.role.code == RoleCode.TEAM_LEAD and is_pickable_user(u.is_active, u.status)
+        ]
         self._lead_combo.clear()
         if not team_leads:
             self._lead_combo.addItem(f"Нет пользователей с ролью «{ROLE_LABELS[RoleCode.TEAM_LEAD]}»", None)

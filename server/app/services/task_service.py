@@ -4,7 +4,7 @@ from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.core.logging import get_logger
 from app.models.enums import RoleCode, TaskStatusCode
 from app.models.task import Task
-from app.models.user import User
+from app.models.user import User, UserStatus
 from app.repositories.task_repository import TaskRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
@@ -54,6 +54,7 @@ class TaskService:
         assignee = await self._users.get_by_id(data.assignee_id)
         if assignee is None:
             raise NotFoundError("Исполнитель не найден")
+        self._ensure_assignable(assignee)
 
         if current_user.role.code == RoleCode.TEAM_LEAD.value:
             is_managed = await self._teams.is_user_managed_by(current_user.id, assignee.id)
@@ -64,6 +65,8 @@ class TaskService:
         if new_status is None:
             raise NotFoundError("Статус NEW не найден — проверьте миграции")
 
+        team_id = await self._resolve_team_id(current_user, data.team_id)
+
         task = Task(
             title=data.title,
             description=data.description,
@@ -71,6 +74,7 @@ class TaskService:
             assignee_id=assignee.id,
             status_id=new_status.id,
             due_date=data.due_date,
+            team_id=team_id,
         )
         self._tasks.add(task)
         await self._tasks.flush()
@@ -81,19 +85,28 @@ class TaskService:
         await self._notify(TaskCreatedEvent, task, [assignee.id, current_user.id])
         return task
 
-    async def list_tasks(self, current_user: User, status_code: TaskStatusCode | None = None) -> list[Task]:
+    async def list_tasks(
+        self,
+        current_user: User,
+        status_code: TaskStatusCode | None = None,
+        team_id: int | None = None,
+    ) -> list[Task]:
         code_value = status_code.value if status_code else None
         role_code = current_user.role.code
 
         if role_code == RoleCode.ADMIN.value:
-            return await self._tasks.list_tasks(status_code=code_value)
+            return await self._tasks.list_tasks(status_code=code_value, team_id=team_id)
 
         if role_code == RoleCode.TEAM_LEAD.value:
             member_ids = await self._teams.list_member_user_ids_for_lead(current_user.id)
             assignee_ids = member_ids + [current_user.id]
-            return await self._tasks.list_tasks(assignee_ids=assignee_ids, status_code=code_value)
+            return await self._tasks.list_tasks(
+                assignee_ids=assignee_ids, status_code=code_value, team_id=team_id
+            )
 
-        return await self._tasks.list_tasks(assignee_ids=[current_user.id], status_code=code_value)
+        return await self._tasks.list_tasks(
+            assignee_ids=[current_user.id], status_code=code_value, team_id=team_id
+        )
 
     async def get_task(self, current_user: User, task_id: int) -> Task:
         task = await self._get_task_or_404(task_id)
@@ -191,18 +204,51 @@ class TaskService:
         if "due_date" in fields_set:
             task.due_date = data.due_date
 
-        if "assignee_id" in fields_set and data.assignee_id is not None:
+        if (
+            "assignee_id" in fields_set
+            and data.assignee_id is not None
+            and data.assignee_id != task.assignee_id
+        ):
             new_assignee = await self._users.get_by_id(data.assignee_id)
             if new_assignee is None:
                 raise NotFoundError("Исполнитель не найден")
+            self._ensure_assignable(new_assignee)
             if current_user.role.code == RoleCode.TEAM_LEAD.value:
                 is_managed = await self._teams.is_user_managed_by(current_user.id, new_assignee.id)
                 if not is_managed:
                     raise ForbiddenError("Можно назначать задачи только сотрудникам своей команды")
             task.assignee_id = new_assignee.id
 
+        if "team_id" in fields_set and data.team_id != task.team_id:
+            task.team_id = await self._resolve_team_id(current_user, data.team_id)
+
         if "status_code" in fields_set and data.status_code is not None:
             await self._set_status(task, data.status_code)
+
+    def _ensure_assignable(self, user: User) -> None:
+        """Деактивированного или отклонённого пользователя нельзя назначить
+
+        исполнителем задачи — клиент скрывает таких пользователей в списке
+        выбора, но реальная проверка здесь, на сервере.
+        """
+        if not user.is_active or user.status == UserStatus.REJECTED:
+            raise BadRequestError("Нельзя назначить задачу деактивированному или отклонённому пользователю")
+
+    async def _resolve_team_id(self, current_user: User, team_id: int | None) -> int | None:
+        if team_id is None:
+            return None
+        # current_user.role читаем до запроса в TeamRepository: get_by_id грузит
+        # team_lead через joinedload с populate_existing=True, и если team_lead —
+        # это тот же current_user (тимлид ставит тег своей же команды), это
+        # сбрасывает уже загруженную связь current_user.role, а её ленивая
+        # подгрузка вне greenlet-контекста падает с MissingGreenlet.
+        is_team_lead = current_user.role.code == RoleCode.TEAM_LEAD.value
+        team = await self._teams.get_by_id(team_id)
+        if team is None:
+            raise NotFoundError("Команда не найдена")
+        if is_team_lead and team.team_lead_id != current_user.id:
+            raise ForbiddenError("Можно указывать только команду, которой вы руководите")
+        return team.id
 
     async def _set_status(self, task: Task, status_code: TaskStatusCode) -> None:
         status = await self._statuses.get_by_code(status_code)

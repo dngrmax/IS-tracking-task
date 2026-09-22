@@ -14,6 +14,7 @@ class TaskRepository:
             joinedload(Task.creator),
             joinedload(Task.assignee),
             joinedload(Task.status),
+            joinedload(Task.team),
         )
 
     async def get_by_id(self, task_id: int) -> Task | None:
@@ -25,6 +26,7 @@ class TaskRepository:
         assignee_ids: list[int] | None = None,
         creator_id: int | None = None,
         status_code: str | None = None,
+        team_id: int | None = None,
     ) -> list[Task]:
         query = self._base_query().order_by(Task.id.desc())
 
@@ -34,6 +36,8 @@ class TaskRepository:
             query = query.where(Task.creator_id == creator_id)
         if status_code is not None:
             query = query.join(Task.status).where(Task.status.has(code=status_code))
+        if team_id is not None:
+            query = query.where(Task.team_id == team_id)
 
         result = await self._db.execute(query)
         return list(result.unique().scalars().all())
@@ -51,4 +55,4 @@ class TaskRepository:
         await self._db.commit()
 
     async def refresh(self, task: Task) -> None:
-        await self._db.refresh(task, attribute_names=["creator", "assignee", "status"])
+        await self._db.refresh(task, attribute_names=["creator", "assignee", "status", "team"])

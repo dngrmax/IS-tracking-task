@@ -87,6 +87,7 @@ async def create_user(
     password: str,
     role_code: RoleCode,
     status: UserStatus = UserStatus.APPROVED,
+    is_active: bool = True,
 ) -> User:
     role = (await db.execute(select(Role).where(Role.code == role_code.value))).scalar_one()
     user = User(
@@ -95,6 +96,7 @@ async def create_user(
         password_hash=hash_password(password),
         role_id=role.id,
         status=status,
+        is_active=is_active,
     )
     db.add(user)
     await db.flush()

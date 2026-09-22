@@ -42,6 +42,16 @@ class TeamRepository:
         )
         return list(result.unique().scalars().all())
 
+    async def list_by_user(self, user_id: int) -> list[Team]:
+        """Команды, в которых user_id состоит участником (через team_memberships)."""
+        result = await self._db.execute(
+            self._base_query()
+            .join(TeamMembership, TeamMembership.team_id == Team.id)
+            .where(TeamMembership.user_id == user_id)
+            .order_by(Team.id)
+        )
+        return list(result.unique().scalars().all())
+
     async def get_membership(self, team_id: int, user_id: int) -> TeamMembership | None:
         result = await self._db.execute(
             select(TeamMembership).where(

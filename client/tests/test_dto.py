@@ -14,21 +14,22 @@ TASK_JSON = {
     "id": 1,
     "title": "Написать отчёт",
     "description": "Квартальный отчёт",
-    "creator": {"id": 3, "login": "lead1", "email": "lead1@example.com"},
-    "assignee": {"id": 2, "login": "worker1", "email": "worker1@example.com"},
+    "creator": {"id": 3, "login": "lead1", "email": "lead1@example.com", "is_active": True, "status": "APPROVED"},
+    "assignee": {"id": 2, "login": "worker1", "email": "worker1@example.com", "is_active": True, "status": "APPROVED"},
     "status": {"id": 1, "code": "NEW", "name": "Новая", "is_final": False},
     "created_at": "2026-09-21T19:27:18.342484Z",
     "due_date": None,
     "completed_at": None,
+    "team": None,
 }
 
 TEAM_JSON = {
     "id": 1,
     "name": "Backend team",
-    "team_lead": {"id": 3, "login": "lead1", "email": "lead1@example.com"},
+    "team_lead": {"id": 3, "login": "lead1", "email": "lead1@example.com", "is_active": True, "status": "APPROVED"},
     "members": [
-        {"id": 2, "login": "worker1", "email": "worker1@example.com"},
-        {"id": 4, "login": "worker2", "email": "worker2@example.com"},
+        {"id": 2, "login": "worker1", "email": "worker1@example.com", "is_active": True, "status": "APPROVED"},
+        {"id": 4, "login": "worker2", "email": "worker2@example.com", "is_active": False, "status": "APPROVED"},
     ],
 }
 
@@ -44,6 +45,14 @@ def test_user_dto_from_dict_parses_nested_role() -> None:
     assert user.created_at.year == 2026
 
 
+def test_user_brief_dto_carries_is_active_and_status() -> None:
+    team = TeamDto.from_dict(TEAM_JSON)
+
+    assert team.members[0].is_active is True
+    assert team.members[0].status == UserStatus.APPROVED
+    assert team.members[1].is_active is False
+
+
 def test_task_dto_from_dict_parses_nested_entities() -> None:
     task = TaskDto.from_dict(TASK_JSON)
 
@@ -55,6 +64,21 @@ def test_task_dto_from_dict_parses_nested_entities() -> None:
     assert task.status.is_final is False
     assert task.due_date is None
     assert task.completed_at is None
+
+
+def test_task_dto_team_is_none_when_absent() -> None:
+    task = TaskDto.from_dict(TASK_JSON)
+
+    assert task.team is None
+
+
+def test_task_dto_parses_team_when_present() -> None:
+    data = dict(TASK_JSON, team={"id": 5, "name": "Backend team"})
+    task = TaskDto.from_dict(data)
+
+    assert task.team is not None
+    assert task.team.id == 5
+    assert task.team.name == "Backend team"
 
 
 def test_task_dto_parses_optional_dates_when_present() -> None:

@@ -63,15 +63,27 @@ class RoleDto:
 
 @dataclass(frozen=True)
 class UserBriefDto:
-    """Краткие данные о пользователе, вложенные в задачу (creator/assignee)."""
+    """Краткие данные о пользователе, вложенные в задачу (creator/assignee) или команду.
+
+    is_active/status позволяют клиенту убрать деактивированных и отклонённых
+    пользователей из списков выбора (исполнитель, тимлид, участник команды).
+    """
 
     id: int
     login: str
     email: str
+    is_active: bool
+    status: UserStatus
 
     @staticmethod
     def from_dict(data: JsonObject) -> "UserBriefDto":
-        return UserBriefDto(id=int(data["id"]), login=str(data["login"]), email=str(data["email"]))
+        return UserBriefDto(
+            id=int(data["id"]),
+            login=str(data["login"]),
+            email=str(data["email"]),
+            is_active=bool(data["is_active"]),
+            status=UserStatus(data["status"]),
+        )
 
 
 @dataclass(frozen=True)
@@ -95,6 +107,18 @@ class UserDto:
             is_active=bool(data["is_active"]),
             created_at=_parse_datetime(data["created_at"]),
         )
+
+
+@dataclass(frozen=True)
+class TeamBriefDto:
+    """Краткие данные о команде, вложенные в задачу (Task.team)."""
+
+    id: int
+    name: str
+
+    @staticmethod
+    def from_dict(data: JsonObject) -> "TeamBriefDto":
+        return TeamBriefDto(id=int(data["id"]), name=str(data["name"]))
 
 
 @dataclass(frozen=True)
@@ -125,9 +149,11 @@ class TaskDto:
     created_at: datetime
     due_date: datetime | None
     completed_at: datetime | None
+    team: TeamBriefDto | None
 
     @staticmethod
     def from_dict(data: JsonObject) -> "TaskDto":
+        team_data = data.get("team")
         return TaskDto(
             id=int(data["id"]),
             title=str(data["title"]),
@@ -138,6 +164,7 @@ class TaskDto:
             created_at=_parse_datetime(data["created_at"]),
             due_date=_parse_optional_datetime(data["due_date"]),
             completed_at=_parse_optional_datetime(data["completed_at"]),
+            team=TeamBriefDto.from_dict(_as_object(team_data)) if team_data is not None else None,
         )
 
 

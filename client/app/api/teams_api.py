@@ -12,6 +12,8 @@ class TeamsApi:
 
     GET /teams доступен и ADMIN (видит все команды), и TEAM_LEAD (видит
     только команды, которыми руководит сам) — сервер сам решает видимость.
+    GET /teams/mine доступен любой роли, включая WORKER, и возвращает команды,
+    в которых текущий пользователь состоит участником.
     Остальные операции сервер ограничивает ADMIN.
     """
 
@@ -20,6 +22,10 @@ class TeamsApi:
 
     def list_teams(self) -> list[TeamDto]:
         body = cast(list[object], self._http.get("/teams"))
+        return [TeamDto.from_dict(cast(JsonObject, item)) for item in body]
+
+    def list_my_teams(self) -> list[TeamDto]:
+        body = cast(list[object], self._http.get("/teams/mine"))
         return [TeamDto.from_dict(cast(JsonObject, item)) for item in body]
 
     def get_team(self, team_id: int) -> TeamDto:

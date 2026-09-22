@@ -29,7 +29,7 @@ from app.utils.qt_helpers import combo_enum_data
 from app.websocket.events import TaskEvent
 from app.workers.network_worker import run_async
 
-_COLUMNS = ["ID", "Название", "Исполнитель", "Статус", "Срок"]
+_COLUMNS = ["ID", "Название", "Исполнитель", "Статус", "Команда", "Срок"]
 _TASK_ID_ROLE = Qt.ItemDataRole.UserRole
 _CAN_MANAGE_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
 
@@ -41,6 +41,7 @@ class TasksWidget(QWidget):
         self._current_user = current_user
         self._tasks: dict[int, TaskDto] = {}
         self._build_ui()
+        self._load_team_options()
         self.refresh()
 
     def _build_ui(self) -> None:
@@ -52,6 +53,10 @@ class TasksWidget(QWidget):
             self._status_filter.addItem(TASK_STATUS_LABELS[status_code], status_code)
         self._status_filter.currentIndexChanged.connect(lambda _i: self.refresh())
 
+        self._team_filter = QComboBox()
+        self._team_filter.addItem("Все команды", None)
+        self._team_filter.currentIndexChanged.connect(lambda _i: self.refresh())
+
         self._refresh_button = QPushButton("Обновить")
         self._refresh_button.clicked.connect(self.refresh)
 
@@ -62,6 +67,8 @@ class TasksWidget(QWidget):
         toolbar = QHBoxLayout()
         toolbar.addWidget(QLabel("Статус:"))
         toolbar.addWidget(self._status_filter)
+        toolbar.addWidget(QLabel("Команда:"))
+        toolbar.addWidget(self._team_filter)
         toolbar.addWidget(self._refresh_button)
         toolbar.addStretch()
         toolbar.addWidget(self._create_button)
@@ -79,11 +86,30 @@ class TasksWidget(QWidget):
         layout.addLayout(toolbar)
         layout.addWidget(self._table)
 
+    def _load_team_options(self) -> None:
+        loader = (
+            self._context.teams_api.list_my_teams
+            if self._current_user.role.code == RoleCode.WORKER
+            else self._context.teams_api.list_teams
+        )
+        run_async(
+            self._context.thread_pool, loader, self._on_team_options_loaded, self._on_team_options_load_failed
+        )
+
+    def _on_team_options_loaded(self, result: object) -> None:
+        teams = result if isinstance(result, list) else []
+        for team in teams:
+            self._team_filter.addItem(team.name, team.id)
+
+    def _on_team_options_load_failed(self, exc: Exception) -> None:
+        QMessageBox.warning(self, "Не удалось загрузить список команд", humanize_error(exc))
+
     def refresh(self) -> None:
         status_code = combo_enum_data(self._status_filter, TaskStatusCode)
+        team_id = self._team_filter.currentData()
         run_async(
             self._context.thread_pool,
-            lambda: self._context.tasks_api.list_tasks(status_code),
+            lambda: self._context.tasks_api.list_tasks(status_code, team_id),
             self._on_loaded,
             self._on_load_failed,
         )
@@ -109,7 +135,14 @@ class TasksWidget(QWidget):
     def _set_row(self, row: int, task: TaskDto) -> None:
         due = task.due_date.astimezone().strftime("%d.%m.%Y %H:%M") if task.due_date else "—"
 
-        values = [str(task.id), task.title, task.assignee.login, task.status.name, due]
+        values = [
+            str(task.id),
+            task.title,
+            task.assignee.login,
+            task.status.name,
+            task.team.name if task.team else "—",
+            due,
+        ]
         for column, value in enumerate(values):
             item = QTableWidgetItem(value)
             if column == 0:
@@ -124,8 +157,11 @@ class TasksWidget(QWidget):
         return None
 
     def _matches_filter(self, task: TaskDto) -> bool:
-        selected = combo_enum_data(self._status_filter, TaskStatusCode)
-        return selected is None or task.status.code == selected
+        status_selected = combo_enum_data(self._status_filter, TaskStatusCode)
+        status_ok = status_selected is None or task.status.code == status_selected
+        team_selected = self._team_filter.currentData()
+        team_ok = team_selected is None or (task.team is not None and task.team.id == team_selected)
+        return status_ok and team_ok
 
     def upsert_task(self, task: TaskDto) -> None:
         self._tasks[task.id] = task

@@ -25,6 +25,18 @@ async def list_teams(
     return await team_service.list_teams(current_user)
 
 
+@router.get("/mine", response_model=list[TeamRead])
+async def list_my_teams(
+    current_user: User = Depends(get_current_user),
+    team_service: TeamService = Depends(get_team_service),
+) -> list[Team]:
+    """Команды текущего пользователя как участника — доступно любой роли
+
+    (в т.ч. WORKER, у которого нет доступа к GET /teams).
+    """
+    return await team_service.list_my_teams(current_user)
+
+
 @router.get("/{team_id}", response_model=TeamRead, dependencies=[Depends(admin_or_team_lead)])
 async def get_team(
     team_id: int,

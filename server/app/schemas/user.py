@@ -27,13 +27,20 @@ class UserRead(BaseModel):
 
 
 class UserBrief(BaseModel):
-    """Краткое представление пользователя для вложения в другие сущности (задачи, команды)."""
+    """Краткое представление пользователя для вложения в другие сущности (задачи, команды).
+
+    is_active/status вложены, чтобы клиент мог убрать деактивированных и
+    отклонённых пользователей из списков выбора (исполнитель, тимлид,
+    участник команды) без отдельного запроса.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     login: str
     email: str
+    is_active: bool
+    status: UserStatus
 
 
 class UserUpdateByAdmin(BaseModel):

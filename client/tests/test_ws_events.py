@@ -7,12 +7,13 @@ TASK_MESSAGE = {
             "id": 1,
             "title": "Написать отчёт",
             "description": None,
-            "creator": {"id": 3, "login": "lead1", "email": "lead1@example.com"},
-            "assignee": {"id": 2, "login": "worker1", "email": "worker1@example.com"},
+            "creator": {"id": 3, "login": "lead1", "email": "lead1@example.com", "is_active": True, "status": "APPROVED"},
+            "assignee": {"id": 2, "login": "worker1", "email": "worker1@example.com", "is_active": True, "status": "APPROVED"},
             "status": {"id": 2, "code": "IN_PROGRESS", "name": "В работе", "is_final": False},
             "created_at": "2026-09-21T19:27:18.342484Z",
             "due_date": None,
             "completed_at": None,
+            "team": None,
         }
     },
 }

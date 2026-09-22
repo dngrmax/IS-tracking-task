@@ -58,6 +58,7 @@ class TaskCreateRequest:
     assignee_id: int
     description: str | None = None
     due_date: datetime | None = None
+    team_id: int | None = None
 
     def to_dict(self) -> dict[str, JsonValue]:
         return {
@@ -65,6 +66,7 @@ class TaskCreateRequest:
             "assignee_id": self.assignee_id,
             "description": self.description,
             "due_date": self.due_date.isoformat() if self.due_date else None,
+            "team_id": self.team_id,
         }
 
 
@@ -75,6 +77,7 @@ def build_task_update_payload(
     assignee_id: int | Unset = UNSET,
     due_date: datetime | None | Unset = UNSET,
     status_code: TaskStatusCode | Unset = UNSET,
+    team_id: int | None | Unset = UNSET,
 ) -> dict[str, JsonValue]:
     payload: dict[str, JsonValue] = {}
     if not isinstance(title, Unset):
@@ -87,6 +90,8 @@ def build_task_update_payload(
         payload["due_date"] = due_date.isoformat() if due_date else None
     if not isinstance(status_code, Unset):
         payload["status_code"] = status_code.value
+    if not isinstance(team_id, Unset):
+        payload["team_id"] = team_id
     return payload
 
 

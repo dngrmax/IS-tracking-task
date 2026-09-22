@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.models.enums import TaskStatusCode
+from app.schemas.team import TeamBrief
 from app.schemas.user import UserBrief
 
 
@@ -20,6 +21,7 @@ class TaskCreate(BaseModel):
     description: str | None = None
     assignee_id: int
     due_date: datetime | None = None
+    team_id: int | None = None
 
     @field_validator("title")
     @classmethod
@@ -45,6 +47,7 @@ class TaskUpdate(BaseModel):
     assignee_id: int | None = None
     due_date: datetime | None = None
     status_code: TaskStatusCode | None = None
+    team_id: int | None = None
 
 
 class TaskRead(BaseModel):
@@ -59,3 +62,4 @@ class TaskRead(BaseModel):
     created_at: datetime
     due_date: datetime | None
     completed_at: datetime | None
+    team: TeamBrief | None

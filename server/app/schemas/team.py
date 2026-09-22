@@ -3,6 +3,15 @@ from pydantic import BaseModel, ConfigDict
 from app.schemas.user import UserBrief
 
 
+class TeamBrief(BaseModel):
+    """Краткое представление команды для вложения в задачу (Task.team)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
 class TeamRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
