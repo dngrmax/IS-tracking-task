@@ -118,7 +118,7 @@ class TaskFormDialog(QDialog):
             )
 
         self._error_label = QLabel("")
-        self._error_label.setStyleSheet("color: #c0392b;")
+        self._error_label.setObjectName("errorLabel")
         self._error_label.setWordWrap(True)
         self._error_label.hide()
 
@@ -126,6 +126,7 @@ class TaskFormDialog(QDialog):
         buttons.accepted.connect(self._on_save)
         buttons.rejected.connect(self.reject)
         self._save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+        self._save_button.setProperty("cta", True)
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
@@ -133,6 +134,7 @@ class TaskFormDialog(QDialog):
 
         if self._can_delete:
             self._delete_button = QPushButton("Удалить задачу")
+            self._delete_button.setProperty("danger", True)
             self._delete_button.clicked.connect(self._on_delete)
             layout.addWidget(self._delete_button)
 

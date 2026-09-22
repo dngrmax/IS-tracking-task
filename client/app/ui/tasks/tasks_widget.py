@@ -61,6 +61,7 @@ class TasksWidget(QWidget):
         self._refresh_button.clicked.connect(self.refresh)
 
         self._create_button = QPushButton("Создать задачу")
+        self._create_button.setProperty("cta", True)
         self._create_button.setVisible(can_manage)
         self._create_button.clicked.connect(self._on_create)
 

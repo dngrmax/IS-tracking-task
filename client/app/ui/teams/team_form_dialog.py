@@ -51,7 +51,7 @@ class TeamFormDialog(QDialog):
         form.addRow("Тимлид:", self._lead_combo)
 
         self._error_label = QLabel("")
-        self._error_label.setStyleSheet("color: #c0392b;")
+        self._error_label.setObjectName("errorLabel")
         self._error_label.setWordWrap(True)
         self._error_label.hide()
 
@@ -61,6 +61,7 @@ class TeamFormDialog(QDialog):
         buttons.accepted.connect(self._on_save)
         buttons.rejected.connect(self.reject)
         self._save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+        self._save_button.setProperty("cta", True)
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)

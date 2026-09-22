@@ -51,12 +51,13 @@ class LoginWindow(QWidget):
         form.addRow("Пароль:", self._password_edit)
 
         self._error_label = QLabel("")
-        self._error_label.setStyleSheet("color: #c0392b;")
+        self._error_label.setObjectName("errorLabel")
         self._error_label.setWordWrap(True)
         self._error_label.hide()
 
         self._login_button = QPushButton("Войти")
         self._login_button.setDefault(True)
+        self._login_button.setProperty("cta", True)
         self._login_button.clicked.connect(self._on_submit)
 
         self._register_button = QPushButton("Регистрация")

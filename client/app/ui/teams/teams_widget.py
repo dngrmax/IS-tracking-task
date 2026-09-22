@@ -48,10 +48,12 @@ class TeamsWidget(QWidget):
 
     def _build_ui(self) -> None:
         self._create_button = QPushButton("Создать команду")
+        self._create_button.setProperty("cta", True)
         self._create_button.clicked.connect(self._on_create_team)
         self._edit_button = QPushButton("Переименовать / сменить тимлида")
         self._edit_button.clicked.connect(self._on_edit_team)
         self._delete_button = QPushButton("Удалить команду")
+        self._delete_button.setProperty("danger", True)
         self._delete_button.clicked.connect(self._on_delete_team)
         self._refresh_button = QPushButton("Обновить")
         self._refresh_button.clicked.connect(self.refresh)

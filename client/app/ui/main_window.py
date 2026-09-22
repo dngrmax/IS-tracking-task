@@ -15,6 +15,7 @@ from app.core.app_context import AppContext
 from app.models.dto import RoleCode, UserDto
 from app.ui.tasks.tasks_widget import TasksWidget
 from app.ui.teams.teams_widget import TeamsWidget
+from app.ui.theme import set_tone
 from app.ui.users.users_widget import UsersWidget
 from app.workers.network_worker import run_async
 
@@ -84,12 +85,15 @@ class MainWindow(QMainWindow):
 
     def _on_ws_connected(self) -> None:
         self._connection_label.setText("Соединение: подключено")
+        set_tone(self._connection_label, "ok")
 
     def _on_ws_disconnected(self) -> None:
         self._connection_label.setText("Соединение: переподключение...")
+        set_tone(self._connection_label, "warn")
 
     def _on_ws_connection_error(self, message: str) -> None:
         self._connection_label.setText(f"Соединение: ошибка ({message})")
+        set_tone(self._connection_label, "error")
 
     def _start_websocket(self) -> None:
         token = self._context.http_client.cookie_value(SESSION_COOKIE_NAME)

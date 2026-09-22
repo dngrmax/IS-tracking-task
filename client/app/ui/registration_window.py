@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from app.core.app_context import AppContext
 from app.models.requests import RegisterRequest
+from app.ui.theme import set_tone
 from app.utils.errors import humanize_error
 from app.workers.network_worker import run_async
 
@@ -51,6 +52,7 @@ class RegistrationWindow(QWidget):
         self._message_label.hide()
 
         self._submit_button = QPushButton("Зарегистрироваться")
+        self._submit_button.setProperty("cta", True)
         self._submit_button.clicked.connect(self._on_submit)
 
         self._back_button = QPushButton("Назад ко входу")
@@ -114,7 +116,6 @@ class RegistrationWindow(QWidget):
         self._submit_button.setText("Отправка..." if busy else "Зарегистрироваться")
 
     def _show_message(self, message: str, *, is_error: bool) -> None:
-        color = "#c0392b" if is_error else "#27632a"
-        self._message_label.setStyleSheet(f"color: {color};")
+        set_tone(self._message_label, "error" if is_error else "success")
         self._message_label.setText(message)
         self._message_label.show()

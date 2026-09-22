@@ -18,6 +18,7 @@ from app.models.dto import UserDto
 from app.ui.login_window import LoginWindow
 from app.ui.main_window import MainWindow
 from app.ui.registration_window import RegistrationWindow
+from app.ui.theme import apply_theme
 from app.workers.network_worker import run_async
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Учёт выполнения задач")
     app.setQuitOnLastWindowClosed(True)
+    apply_theme(app)
 
     context = AppContext.create(settings)
     controller = AppController(context)

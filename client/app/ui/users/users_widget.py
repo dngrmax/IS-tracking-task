@@ -75,12 +75,15 @@ class UsersWidget(QWidget):
         self._table.itemSelectionChanged.connect(self._update_action_buttons)
 
         self._approve_button = QPushButton("Подтвердить")
+        self._approve_button.setProperty("cta", True)
         self._approve_button.clicked.connect(self._on_approve)
         self._reject_button = QPushButton("Отклонить")
+        self._reject_button.setProperty("danger", True)
         self._reject_button.clicked.connect(self._on_reject)
         self._role_button = QPushButton("Изменить роль")
         self._role_button.clicked.connect(self._on_change_role)
         self._deactivate_button = QPushButton("Деактивировать")
+        self._deactivate_button.setProperty("danger", True)
         self._deactivate_button.clicked.connect(self._on_deactivate)
 
         actions = QHBoxLayout()
