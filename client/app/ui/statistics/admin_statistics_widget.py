@@ -1,0 +1,183 @@
+"""Статистика ADMIN: общая сводка по всей системе, статистика по каждой
+
+команде и по каждому пользователю. Три вложенные вкладки, один общий фильтр
+периода — все три запроса дёргаются параллельно через run_async.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.core.app_context import AppContext
+from app.models.dto import PeriodFilter, TeamStatisticsDto, UserStatisticsDto
+from app.ui.statistics.cards_widget import StatisticsCardsWidget
+from app.ui.statistics.user_statistics_dialog import UserStatisticsDialog
+from app.utils.errors import humanize_error
+from app.utils.labels import PERIOD_LABELS
+from app.utils.qt_helpers import combo_enum_data
+from app.workers.network_worker import run_async
+
+_TEAM_COLUMNS = ["Команда", "Всего", "Выполнено", "В работе", "Просрочено", "Выполнение"]
+_USER_COLUMNS = ["Пользователь", "Команда", "Всего", "Выполнено", "В работе", "Просрочено", "Выполнение"]
+_TEAM_ROLE = Qt.ItemDataRole.UserRole
+_USER_ROLE = Qt.ItemDataRole.UserRole
+
+
+class AdminStatisticsWidget(QWidget):
+    def __init__(self, context: AppContext, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._context = context
+        self._users: dict[int, UserStatisticsDto] = {}
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self) -> None:
+        self._period_filter = QComboBox()
+        for period in PeriodFilter:
+            self._period_filter.addItem(PERIOD_LABELS[period], period)
+        self._period_filter.currentIndexChanged.connect(lambda _i: self.refresh())
+
+        self._refresh_button = QPushButton("Обновить")
+        self._refresh_button.clicked.connect(self.refresh)
+
+        toolbar = QHBoxLayout()
+        toolbar.addWidget(QLabel("Период:"))
+        toolbar.addWidget(self._period_filter)
+        toolbar.addWidget(self._refresh_button)
+        toolbar.addStretch()
+
+        self._cards = StatisticsCardsWidget()
+
+        self._teams_table = QTableWidget(0, len(_TEAM_COLUMNS))
+        self._teams_table.setHorizontalHeaderLabels(_TEAM_COLUMNS)
+        self._teams_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._teams_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._teams_table.verticalHeader().setVisible(False)
+        teams_header = self._teams_table.horizontalHeader()
+        teams_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        teams_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+
+        self._users_table = QTableWidget(0, len(_USER_COLUMNS))
+        self._users_table.setHorizontalHeaderLabels(_USER_COLUMNS)
+        self._users_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._users_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._users_table.verticalHeader().setVisible(False)
+        users_header = self._users_table.horizontalHeader()
+        users_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        users_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self._users_table.doubleClicked.connect(lambda _index: self._open_selected_user())
+
+        tabs = QTabWidget()
+        tabs.addTab(self._cards, "Общая")
+        tabs.addTab(self._teams_table, "Команды")
+        tabs.addTab(self._users_table, "Пользователи")
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(toolbar)
+        layout.addWidget(tabs)
+
+    def refresh(self) -> None:
+        period = combo_enum_data(self._period_filter, PeriodFilter) or PeriodFilter.ALL_TIME
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.statistics_api.get_admin_summary(period),
+            self._on_summary_loaded,
+            self._on_load_failed,
+        )
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.statistics_api.get_teams_statistics(period),
+            self._on_teams_loaded,
+            self._on_load_failed,
+        )
+        run_async(
+            self._context.thread_pool,
+            lambda: self._context.statistics_api.get_all_users_statistics(period),
+            self._on_users_loaded,
+            self._on_load_failed,
+        )
+
+    def _on_summary_loaded(self, result: object) -> None:
+        self._cards.set_summary(result)  # type: ignore[arg-type]
+
+    def _on_teams_loaded(self, result: object) -> None:
+        teams = result if isinstance(result, list) else []
+        self._render_team_rows(sorted(teams, key=lambda t: t.team_name))
+
+    def _on_users_loaded(self, result: object) -> None:
+        users = result if isinstance(result, list) else []
+        self._users = {user.user_id: user for user in users}
+        self._render_user_rows(sorted(users, key=lambda u: u.login))
+
+    def _on_load_failed(self, exc: Exception) -> None:
+        QMessageBox.warning(self, "Не удалось загрузить статистику", humanize_error(exc))
+
+    def _render_team_rows(self, teams: list[TeamStatisticsDto]) -> None:
+        self._teams_table.setRowCount(0)
+        for team in teams:
+            row = self._teams_table.rowCount()
+            self._teams_table.insertRow(row)
+            values = [
+                team.team_name,
+                str(team.total_tasks),
+                str(team.completed_tasks),
+                str(team.in_progress_tasks),
+                str(team.overdue_tasks),
+                f"{team.completion_rate:.1f}%",
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if column == 0:
+                    item.setData(_TEAM_ROLE, team.team_id)
+                self._teams_table.setItem(row, column, item)
+
+    def _render_user_rows(self, users: list[UserStatisticsDto]) -> None:
+        self._users_table.setRowCount(0)
+        for user in users:
+            row = self._users_table.rowCount()
+            self._users_table.insertRow(row)
+            values = [
+                user.login,
+                ", ".join(user.teams) if user.teams else "—",
+                str(user.total_tasks),
+                str(user.completed_tasks),
+                str(user.in_progress_tasks),
+                str(user.overdue_tasks),
+                f"{user.completion_rate:.1f}%",
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if column == 0:
+                    item.setData(_USER_ROLE, user.user_id)
+                self._users_table.setItem(row, column, item)
+
+    def _open_selected_user(self) -> None:
+        row = self._users_table.currentRow()
+        if row < 0:
+            return
+        item = self._users_table.item(row, 0)
+        if item is None:
+            return
+        user = self._users.get(item.data(_USER_ROLE))
+        if user is None:
+            return
+        period = combo_enum_data(self._period_filter, PeriodFilter) or PeriodFilter.ALL_TIME
+        dialog = UserStatisticsDialog(self._context, user, period, can_refresh=True, parent=self)
+        dialog.exec()
+
+    def on_tasks_changed(self) -> None:
+        self.refresh()

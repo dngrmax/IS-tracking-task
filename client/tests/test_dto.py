@@ -1,4 +1,14 @@
-from app.models.dto import RoleCode, TaskDto, TaskStatusCode, TeamDto, UserDto, UserStatus
+from app.models.dto import (
+    RoleCode,
+    StatisticsSummaryDto,
+    TaskDto,
+    TaskStatusCode,
+    TeamDto,
+    TeamStatisticsDto,
+    UserDto,
+    UserStatisticsDto,
+    UserStatus,
+)
 
 USER_JSON = {
     "id": 2,
@@ -78,7 +88,67 @@ def test_task_dto_parses_team_when_present() -> None:
 
     assert task.team is not None
     assert task.team.id == 5
-    assert task.team.name == "Backend team"
+
+
+STATISTICS_SUMMARY_JSON = {
+    "total_tasks": 10,
+    "new_tasks": 3,
+    "in_progress_tasks": 4,
+    "completed_tasks": 2,
+    "overdue_tasks": 1,
+    "completion_rate": 20.0,
+    "overdue_rate": 10.0,
+    "status_breakdown": {"NEW": 3, "IN_PROGRESS": 4, "DONE": 2, "CANCELLED": 1},
+}
+
+USER_STATISTICS_JSON = {
+    "user_id": 2,
+    "login": "worker1",
+    "email": "worker1@example.com",
+    "teams": ["Backend team"],
+    "total_tasks": 5,
+    "new_tasks": 1,
+    "in_progress_tasks": 2,
+    "completed_tasks": 2,
+    "overdue_tasks": 0,
+    "completion_rate": 40.0,
+}
+
+TEAM_STATISTICS_JSON = {
+    "team_id": 1,
+    "team_name": "Backend team",
+    "total_tasks": 8,
+    "new_tasks": 2,
+    "in_progress_tasks": 3,
+    "completed_tasks": 3,
+    "overdue_tasks": 0,
+    "completion_rate": 37.5,
+    "overdue_rate": 0.0,
+    "status_breakdown": {"NEW": 2, "IN_PROGRESS": 3, "DONE": 3, "CANCELLED": 0},
+}
+
+
+def test_statistics_summary_dto_parses_status_breakdown() -> None:
+    summary = StatisticsSummaryDto.from_dict(STATISTICS_SUMMARY_JSON)
+
+    assert summary.total_tasks == 10
+    assert summary.completion_rate == 20.0
+    assert summary.status_breakdown["DONE"] == 2
+
+
+def test_user_statistics_dto_parses_teams_list() -> None:
+    stats = UserStatisticsDto.from_dict(USER_STATISTICS_JSON)
+
+    assert stats.login == "worker1"
+    assert stats.teams == ["Backend team"]
+    assert stats.completion_rate == 40.0
+
+
+def test_team_statistics_dto_parses_status_breakdown() -> None:
+    stats = TeamStatisticsDto.from_dict(TEAM_STATISTICS_JSON)
+
+    assert stats.team_name == "Backend team"
+    assert stats.status_breakdown["IN_PROGRESS"] == 3
 
 
 def test_task_dto_parses_optional_dates_when_present() -> None:

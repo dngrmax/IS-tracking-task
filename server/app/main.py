@@ -15,7 +15,7 @@ from app.core.exceptions import (
 )
 from app.core.logging import configure_logging, get_logger
 from app.db.session import engine
-from app.endpoints import auth, tasks, teams, users
+from app.endpoints import auth, statistics, tasks, teams, users
 from app.websocket import endpoints as websocket_endpoints
 
 logger = get_logger(__name__)
@@ -64,6 +64,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(teams.router)
 app.include_router(tasks.router)
+app.include_router(statistics.router)
 app.include_router(websocket_endpoints.router)
 
 

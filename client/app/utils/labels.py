@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from app.models.dto import RoleCode, TaskStatusCode, UserStatus
+from app.models.dto import PeriodFilter, RoleCode, TaskStatusCode, UserStatus
 
 ROLE_LABELS: dict[RoleCode, str] = {
     RoleCode.WORKER: "Сотрудник",
@@ -26,4 +26,11 @@ USER_STATUS_LABELS: dict[UserStatus, str] = {
     UserStatus.PENDING: "Ожидает подтверждения",
     UserStatus.APPROVED: "Подтверждён",
     UserStatus.REJECTED: "Отклонён",
+}
+
+PERIOD_LABELS: dict[PeriodFilter, str] = {
+    PeriodFilter.ALL_TIME: "За всё время",
+    PeriodFilter.WEEK: "Текущая неделя",
+    PeriodFilter.MONTH: "Текущий месяц",
+    PeriodFilter.CUSTOM: "Произвольный период",
 }

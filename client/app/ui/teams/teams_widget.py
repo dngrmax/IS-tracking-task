@@ -69,7 +69,9 @@ class TeamsWidget(QWidget):
         self._teams_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._teams_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._teams_table.verticalHeader().setVisible(False)
-        self._teams_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        teams_header = self._teams_table.horizontalHeader()
+        teams_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        teams_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self._teams_table.itemSelectionChanged.connect(self._on_team_selected)
 
         left = QVBoxLayout()
@@ -93,7 +95,9 @@ class TeamsWidget(QWidget):
         self._members_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._members_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._members_table.verticalHeader().setVisible(False)
-        self._members_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        members_header = self._members_table.horizontalHeader()
+        members_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        members_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self._members_table.itemSelectionChanged.connect(self._update_action_buttons)
 
         right = QVBoxLayout()

@@ -40,10 +40,11 @@ server/
 │   │   ├── base.py               # DeclarativeBase
 │   │   └── session.py            # async engine, async_sessionmaker, get_db_session
 │   ├── models/                   # SQLAlchemy ORM-модели (roles, users, task_statuses, tasks, teams, ...)
-│   ├── schemas/                  # Pydantic DTO: auth, user, task, team, ws (WebSocket-события)
+│   ├── schemas/                  # Pydantic DTO: auth, user, task, team, statistics, ws (WebSocket-события)
 │   ├── repositories/              # доступ к БД: только select/insert/update/delete через SQLAlchemy
-│   ├── services/                   # бизнес-логика: auth_service, user_service, task_service, team_service
-│   ├── endpoints/                  # HTTP-роутеры: auth, users, teams, tasks
+│   ├── services/                   # бизнес-логика: auth_service, user_service, task_service, team_service,
+│   │                                  statistics_service
+│   ├── endpoints/                  # HTTP-роутеры: auth, users, teams, tasks, statistics
 │   ├── websocket/                  # ConnectionManager + /ws эндпоинт
 │   └── seed/
 │       └── seed_admin.py           # идемпотентный seed первоначального администратора
@@ -139,7 +140,8 @@ WebSocket (`TaskCreatedEvent`, `TaskStatusChangedEvent`, `UserRegistrationPendin
 ORM-модели никогда не отдаются напрямую как ответ API.
 
 ### Repositories (`app/repositories`)
-`RoleRepository`, `TaskStatusRepository`, `UserRepository`, `TeamRepository`, `TaskRepository` —
+`RoleRepository`, `TaskStatusRepository`, `UserRepository`, `TeamRepository`, `TaskRepository`,
+`StatisticsRepository` —
 каждый принимает `AsyncSession` в конструкторе и предоставляет узкий набор методов (`get_by_id`,
 `list_all`, `list_tasks(...)`, `add`, `commit`, `refresh` и т.п.). `TeamRepository` дополнительно
 отвечает за членство (`add_membership`/`remove_membership`/`get_membership`) и за два запроса,
@@ -157,6 +159,9 @@ ORM-модели никогда не отдаются напрямую как о
 - `TaskService` — создание/чтение/обновление/удаление задач с учётом роли и зоны
   ответственности (кто кого видит и может редактировать — через `TeamRepository`), контроль
   workflow статуса.
+- `StatisticsService` — статистика выполнения задач по ролям (свои задачи/команда
+  тимлида/вся система для ADMIN), разрешение фильтра периода в границы дат, агрегирование через
+  `StatisticsRepository` и сборка DTO. Подробности — в `STATISTICS.md`.
 
 ### Dependencies (`app/core/dependencies.py`)
 FastAPI dependency-функции, которые вручную собирают цепочку `Repository → Service`
@@ -468,7 +473,18 @@ pytest
 | `GET /tasks/{id}`             | авторизован (по доступу)    | карточка задачи                                 |
 | `PATCH /tasks/{id}`           | авторизован (по доступу)    | обновление задачи / статуса                      |
 | `DELETE /tasks/{id}`          | TEAM_LEAD, ADMIN            | удалить задачу                                  |
+| `GET /statistics/me`          | авторизован                 | статистика собственных задач                     |
+| `GET /statistics/team`        | TEAM_LEAD                   | сводная статистика своей команды                  |
+| `GET /statistics/team/users`  | TEAM_LEAD                   | статистика по каждому сотруднику своей команды     |
+| `GET /statistics/admin`       | ADMIN                       | сводная статистика по всей системе                 |
+| `GET /statistics/admin/teams` | ADMIN                       | статистика по каждой команде                        |
+| `GET /statistics/admin/users` | ADMIN                       | статистика по каждому пользователю                   |
+| `GET /statistics/admin/users/{id}` | ADMIN                  | статистика конкретного пользователя                   |
 | `WS /ws`                      | авторизован (cookie)        | канал real-time событий                         |
+
+Все маршруты `/statistics/*` принимают общие query-параметры `period`
+(`ALL_TIME`/`WEEK`/`MONTH`/`CUSTOM`, по умолчанию `ALL_TIME`) и, для `CUSTOM`,
+`date_from`/`date_to`. Подробности расчёта и архитектура — в `STATISTICS.md`.
 
 ---
 

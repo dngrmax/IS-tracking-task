@@ -10,11 +10,13 @@ from app.db.session import get_db_session
 from app.models.enums import RoleCode
 from app.models.user import User
 from app.repositories.role_repository import RoleRepository
+from app.repositories.statistics_repository import StatisticsRepository
 from app.repositories.task_repository import TaskRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
+from app.services.statistics_service import StatisticsService
 from app.services.task_service import TaskService
 from app.services.team_service import TeamService
 from app.services.user_service import UserService
@@ -50,6 +52,10 @@ def get_task_service(
 
 def get_team_service(db: AsyncSession = Depends(get_db_session)) -> TeamService:
     return TeamService(TeamRepository(db), UserRepository(db))
+
+
+def get_statistics_service(db: AsyncSession = Depends(get_db_session)) -> StatisticsService:
+    return StatisticsService(StatisticsRepository(db), TeamRepository(db), UserRepository(db))
 
 
 async def get_current_user(

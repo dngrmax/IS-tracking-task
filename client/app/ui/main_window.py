@@ -13,6 +13,9 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QPushButton, QTa
 from app.api.auth_api import SESSION_COOKIE_NAME
 from app.core.app_context import AppContext
 from app.models.dto import RoleCode, UserDto
+from app.ui.statistics.admin_statistics_widget import AdminStatisticsWidget
+from app.ui.statistics.team_lead_statistics_widget import TeamLeadStatisticsWidget
+from app.ui.statistics.worker_statistics_widget import WorkerStatisticsWidget
 from app.ui.tasks.tasks_widget import TasksWidget
 from app.ui.teams.my_team_widget import MyTeamWidget
 from app.ui.teams.teams_widget import TeamsWidget
@@ -29,7 +32,8 @@ class MainWindow(QMainWindow):
         self._context = context
         self._user = user
         self.setWindowTitle("Учёт выполнения задач")
-        self.resize(900, 600)
+        self.resize(1280, 720)
+        self.setMinimumSize(1024, 600)
 
         self._users_widget: UsersWidget | None = None
         self._build_ui()
@@ -59,11 +63,23 @@ class MainWindow(QMainWindow):
         else:
             tabs.addTab(MyTeamWidget(self._context, self._user), "Команда")
 
+        self._statistics_widget = self._build_statistics_widget()
+        tabs.addTab(self._statistics_widget, "Статистика")
+
         layout.addWidget(tabs)
         self.setCentralWidget(central)
 
         self._connection_label = QLabel("Соединение: —")
         self.statusBar().addPermanentWidget(self._connection_label)
+
+    def _build_statistics_widget(
+        self,
+    ) -> WorkerStatisticsWidget | TeamLeadStatisticsWidget | AdminStatisticsWidget:
+        if self._user.role.code == RoleCode.ADMIN:
+            return AdminStatisticsWidget(self._context)
+        if self._user.role.code == RoleCode.TEAM_LEAD:
+            return TeamLeadStatisticsWidget(self._context)
+        return WorkerStatisticsWidget(self._context)
 
     def _connect_websocket(self) -> None:
         """Подключается к сигналам общего (пережившего logout/login) WebSocketClient.
@@ -83,8 +99,17 @@ class MainWindow(QMainWindow):
         ws.disconnected.connect(self._on_ws_disconnected)
         ws.connection_error.connect(self._on_ws_connection_error)
         ws.task_event.connect(self._tasks_widget.handle_task_event)
+        ws.task_event.connect(self._on_task_event_for_statistics)
         if self._users_widget is not None:
             ws.user_event.connect(self._users_widget.handle_user_event)
+
+    def _on_task_event_for_statistics(self, _event: object) -> None:
+        """Раздел 16 требований: WS-событие о задаче не несёт готовую статистику,
+
+        клиент просто считает текущие цифры устаревшими и перезапрашивает их
+        (StatisticsWidget.refresh) — без дублирования расчётов на клиенте.
+        """
+        self._statistics_widget.on_tasks_changed()
 
     def _on_ws_connected(self) -> None:
         self._connection_label.setText("Соединение: подключено")

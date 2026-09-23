@@ -34,6 +34,13 @@ class TaskStatusCode(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class PeriodFilter(StrEnum):
+    ALL_TIME = "ALL_TIME"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
+    CUSTOM = "CUSTOM"
+
+
 def _as_object(value: object) -> JsonObject:
     return cast(JsonObject, value)
 
@@ -183,4 +190,90 @@ class TeamDto:
             name=str(data["name"]),
             team_lead=UserBriefDto.from_dict(_as_object(data["team_lead"])),
             members=[UserBriefDto.from_dict(_as_object(item)) for item in members],
+        )
+
+
+@dataclass(frozen=True)
+class StatisticsSummaryDto:
+    total_tasks: int
+    new_tasks: int
+    in_progress_tasks: int
+    completed_tasks: int
+    overdue_tasks: int
+    completion_rate: float
+    overdue_rate: float
+    status_breakdown: dict[str, int]
+
+    @staticmethod
+    def from_dict(data: JsonObject) -> "StatisticsSummaryDto":
+        breakdown = cast(dict[str, object], data["status_breakdown"])
+        return StatisticsSummaryDto(
+            total_tasks=int(data["total_tasks"]),
+            new_tasks=int(data["new_tasks"]),
+            in_progress_tasks=int(data["in_progress_tasks"]),
+            completed_tasks=int(data["completed_tasks"]),
+            overdue_tasks=int(data["overdue_tasks"]),
+            completion_rate=float(cast(float, data["completion_rate"])),
+            overdue_rate=float(cast(float, data["overdue_rate"])),
+            status_breakdown={code: int(cast(int, count)) for code, count in breakdown.items()},
+        )
+
+
+@dataclass(frozen=True)
+class UserStatisticsDto:
+    user_id: int
+    login: str
+    email: str
+    teams: list[str]
+    total_tasks: int
+    new_tasks: int
+    in_progress_tasks: int
+    completed_tasks: int
+    overdue_tasks: int
+    completion_rate: float
+
+    @staticmethod
+    def from_dict(data: JsonObject) -> "UserStatisticsDto":
+        teams = cast(list[object], data["teams"])
+        return UserStatisticsDto(
+            user_id=int(data["user_id"]),
+            login=str(data["login"]),
+            email=str(data["email"]),
+            teams=[str(item) for item in teams],
+            total_tasks=int(data["total_tasks"]),
+            new_tasks=int(data["new_tasks"]),
+            in_progress_tasks=int(data["in_progress_tasks"]),
+            completed_tasks=int(data["completed_tasks"]),
+            overdue_tasks=int(data["overdue_tasks"]),
+            completion_rate=float(cast(float, data["completion_rate"])),
+        )
+
+
+@dataclass(frozen=True)
+class TeamStatisticsDto:
+    team_id: int
+    team_name: str
+    total_tasks: int
+    new_tasks: int
+    in_progress_tasks: int
+    completed_tasks: int
+    overdue_tasks: int
+    completion_rate: float
+    overdue_rate: float
+    status_breakdown: dict[str, int]
+
+    @staticmethod
+    def from_dict(data: JsonObject) -> "TeamStatisticsDto":
+        breakdown = cast(dict[str, object], data["status_breakdown"])
+        return TeamStatisticsDto(
+            team_id=int(data["team_id"]),
+            team_name=str(data["team_name"]),
+            total_tasks=int(data["total_tasks"]),
+            new_tasks=int(data["new_tasks"]),
+            in_progress_tasks=int(data["in_progress_tasks"]),
+            completed_tasks=int(data["completed_tasks"]),
+            overdue_tasks=int(data["overdue_tasks"]),
+            completion_rate=float(cast(float, data["completion_rate"])),
+            overdue_rate=float(cast(float, data["overdue_rate"])),
+            status_breakdown={code: int(cast(int, count)) for code, count in breakdown.items()},
         )

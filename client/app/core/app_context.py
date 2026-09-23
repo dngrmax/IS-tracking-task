@@ -13,6 +13,7 @@ from PySide6.QtCore import QThreadPool
 
 from app.api.auth_api import AuthApi
 from app.api.http_client import HttpClient
+from app.api.statistics_api import StatisticsApi
 from app.api.tasks_api import TasksApi
 from app.api.teams_api import TeamsApi
 from app.api.users_api import UsersApi
@@ -29,6 +30,7 @@ class AppContext:
     tasks_api: TasksApi
     users_api: UsersApi
     teams_api: TeamsApi
+    statistics_api: StatisticsApi
     session: Session
     ws_client: WebSocketClient
     thread_pool: QThreadPool
@@ -43,6 +45,7 @@ class AppContext:
             tasks_api=TasksApi(http_client),
             users_api=UsersApi(http_client),
             teams_api=TeamsApi(http_client),
+            statistics_api=StatisticsApi(http_client),
             session=Session(),
             ws_client=WebSocketClient(settings),
             thread_pool=QThreadPool.globalInstance(),
