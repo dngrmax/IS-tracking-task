@@ -14,6 +14,7 @@ from app.api.auth_api import SESSION_COOKIE_NAME
 from app.core.app_context import AppContext
 from app.models.dto import RoleCode, UserDto
 from app.ui.tasks.tasks_widget import TasksWidget
+from app.ui.teams.my_team_widget import MyTeamWidget
 from app.ui.teams.teams_widget import TeamsWidget
 from app.ui.theme import set_tone
 from app.ui.users.users_widget import UsersWidget
@@ -55,6 +56,8 @@ class MainWindow(QMainWindow):
             self._users_widget = UsersWidget(self._context)
             tabs.addTab(self._users_widget, "Пользователи")
             tabs.addTab(TeamsWidget(self._context), "Команды")
+        else:
+            tabs.addTab(MyTeamWidget(self._context, self._user), "Команда")
 
         layout.addWidget(tabs)
         self.setCentralWidget(central)
