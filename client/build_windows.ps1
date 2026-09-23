@@ -26,6 +26,7 @@ if (-not (Test-Path ".env")) {
     --noconfirm `
     --clean `
     --add-data ".env.example;." `
+    --add-data "resources;resources" `
     app\main.py
 
 Write-Host ""

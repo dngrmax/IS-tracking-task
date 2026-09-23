@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Дизайн-система TaskTrack</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; }
+  .section-title { font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 600; color: #1C1B18; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid #E4E2D8; }
+  .swatch-name { font-size: 12.5px; font-weight: 600; margin-top: 10px; }
+  .swatch-hex { font-size: 11px; color: #9B998E; font-family: monospace; margin-top: 2px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+  .dot { width: 6px; height: 6px; border-radius: 999px; display: inline-block; }
+</style>
+</helmet>
+<div style="width: 1440px; height: 1760px; box-sizing: border-box; background: #F5F4EF; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18; padding: 56px; display: flex; flex-direction: column; gap: 44px;">
+
+  <div>
+    <div style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700;">TaskTrack — дизайн-система</div>
+    <div style="font-size: 14px; color: #6B6A61; margin-top: 8px;">Справочный лист для переноса макетов в Figma: цвета, типографика, компоненты, отступы.</div>
+  </div>
+
+  <div>
+    <div class="section-title">Цвета — база</div>
+    <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px;">
+      <div><div style="height: 64px; border-radius: 8px; background: #F5F4EF; border: 1px solid #E4E2D8;"></div><div class="swatch-name">Фон приложения</div><div class="swatch-hex">#F5F4EF</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E4E2D8;"></div><div class="swatch-name">Поверхность / карточки</div><div class="swatch-hex">#FFFFFF</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #1C1B18;"></div><div class="swatch-name">Боковая панель</div><div class="swatch-hex">#1C1B18</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #1C1B18;"></div><div class="swatch-name">Текст основной</div><div class="swatch-hex">#1C1B18</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #6B6A61;"></div><div class="swatch-name">Текст вторичный</div><div class="swatch-hex">#6B6A61</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #9B998E;"></div><div class="swatch-name">Текст третичный</div><div class="swatch-hex">#9B998E</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #E4E2D8;"></div><div class="swatch-name">Граница</div><div class="swatch-hex">#E4E2D8</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: {{accent}};"></div><div class="swatch-name">Акцент (действия)</div><div class="swatch-hex">{{accent}}</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #235850;"></div><div class="swatch-name">Акцент, hover</div><div class="swatch-hex">#235850</div></div>
+      <div><div style="height: 64px; border-radius: 8px; background: #A23B2E;"></div><div class="swatch-name">Опасность</div><div class="swatch-hex">#A23B2E</div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Цвета — статусы задач</div>
+    <div style="display: flex; gap: 40px; align-items: flex-start;">
+      <div><span class="badge" style="background: #E9EAF2; color: #454C7A;"><span class="dot" style="background: #6A72AD;"></span>Новая</span><div class="swatch-hex" style="margin-top: 8px;">bg #E9EAF2 · fg #454C7A</div></div>
+      <div><span class="badge" style="background: #FBEEDA; color: #92600F;"><span class="dot" style="background: #C4841F;"></span>В работе</span><div class="swatch-hex" style="margin-top: 8px;">bg #FBEEDA · fg #92600F</div></div>
+      <div><span class="badge" style="background: #E1F0E5; color: #1F6D3B;"><span class="dot" style="background: #3C9A5C;"></span>Выполнена</span><div class="swatch-hex" style="margin-top: 8px;">bg #E1F0E5 · fg #1F6D3B</div></div>
+      <div><span class="badge" style="background: #F5E3E0; color: #93382A;"><span class="dot" style="background: #B85142;"></span>Отменена</span><div class="swatch-hex" style="margin-top: 8px;">bg #F5E3E0 · fg #93382A</div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Цвета — роли и статус регистрации</div>
+    <div style="display: flex; gap: 40px; align-items: flex-start;">
+      <div><span class="badge" style="background: #EDEBE3; color: #5B5947;">Сотрудник (WORKER)</span><div class="swatch-hex" style="margin-top: 8px;">bg #EDEBE3 · fg #5B5947</div></div>
+      <div><span class="badge" style="background: #E4EEEC; color: #235850;">Тимлид (TEAM_LEAD)</span><div class="swatch-hex" style="margin-top: 8px;">bg #E4EEEC · fg #235850</div></div>
+      <div><span class="badge" style="background: #EFE3ED; color: #6B3A61;">Администратор (ADMIN)</span><div class="swatch-hex" style="margin-top: 8px;">bg #EFE3ED · fg #6B3A61</div></div>
+      <div><span class="badge" style="background: #FBEEDA; color: #92600F;">Ожидает (PENDING)</span><div class="swatch-hex" style="margin-top: 8px;">bg #FBEEDA · fg #92600F</div></div>
+      <div><span class="badge" style="background: #F5E3E0; color: #93382A;">Отклонён (REJECTED)</span><div class="swatch-hex" style="margin-top: 8px;">bg #F5E3E0 · fg #93382A</div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Типографика</div>
+    <div style="display: flex; flex-direction: column; gap: 18px;">
+      <div style="display: flex; align-items: baseline; gap: 24px;">
+        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600; width: 320px;">Задачи</div>
+        <div style="font-size: 12.5px; color: #9B998E;">H1 · Space Grotesk 600 · 28px · заголовки экранов</div>
+      </div>
+      <div style="display: flex; align-items: baseline; gap: 24px;">
+        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600; width: 320px;">Отдел продаж</div>
+        <div style="font-size: 12.5px; color: #9B998E;">H2 · Space Grotesk 600 · 20px · заголовки карточек и модалок</div>
+      </div>
+      <div style="display: flex; align-items: baseline; gap: 24px;">
+        <div style="font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; font-weight: 400; width: 320px;">Собрать данные по продажам за квартал</div>
+        <div style="font-size: 12.5px; color: #9B998E;">Body · IBM Plex Sans 400/500 · 14px · текст, таблицы, формы</div>
+      </div>
+      <div style="display: flex; align-items: baseline; gap: 24px;">
+        <div style="font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; width: 320px; color: #6B6A61;">Заголовок таблицы</div>
+        <div style="font-size: 12.5px; color: #9B998E;">Label · IBM Plex Sans 600 · 11px · caps · заголовки таблиц, мета-поля</div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Кнопки</div>
+    <div style="display: flex; gap: 20px; align-items: center;">
+      <button type="button" style="height: 40px; padding: 0 20px; border-radius: 8px; border: none; background: {{accent}}; color: #FFFFFF; font-size: 14px; font-weight: 600; font-family: 'IBM Plex Sans', sans-serif;">Основная</button>
+      <button type="button" style="height: 40px; padding: 0 20px; border-radius: 8px; border: 1px solid #D6D3C6; background: #FFFFFF; color: #1C1B18; font-size: 14px; font-weight: 500; font-family: 'IBM Plex Sans', sans-serif;">Вторичная</button>
+      <button type="button" style="height: 40px; padding: 0 20px; border-radius: 8px; border: 1px solid #F0C9C1; background: #FFFFFF; color: #A23B2E; font-size: 14px; font-weight: 500; font-family: 'IBM Plex Sans', sans-serif;">Опасное действие</button>
+      <button type="button" disabled style="height: 40px; padding: 0 20px; border-radius: 8px; border: 1px solid #E4E2D8; background: #F5F4EF; color: #B4B2A7; font-size: 14px; font-weight: 500; font-family: 'IBM Plex Sans', sans-serif;">Недоступна</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Поля форм</div>
+    <div style="display: flex; gap: 24px;">
+      <div style="width: 260px;">
+        <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">По умолчанию</label>
+        <input type="text" placeholder="Значение" style="width: 100%; box-sizing: border-box; height: 42px; border-radius: 8px; border: 1px solid #D6D3C6; padding: 0 14px; font-size: 14px; font-family: 'IBM Plex Sans', sans-serif;">
+      </div>
+      <div style="width: 260px;">
+        <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">В фокусе</label>
+        <input type="text" value="a.ivanova" style="width: 100%; box-sizing: border-box; height: 42px; border-radius: 8px; border: 2px solid {{accent}}; padding: 0 13px; font-size: 14px; font-family: 'IBM Plex Sans', sans-serif;">
+      </div>
+      <div style="width: 260px;">
+        <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">Ошибка</label>
+        <input type="text" value="qwe" style="width: 100%; box-sizing: border-box; height: 42px; border-radius: 8px; border: 1px solid #C0574A; padding: 0 14px; font-size: 14px; font-family: 'IBM Plex Sans', sans-serif;">
+        <div style="font-size: 12px; color: #A23B2E; margin-top: 6px;">Минимум 8 символов</div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Шкала отступов (px)</div>
+    <div style="display: flex; align-items: flex-end; gap: 20px;">
+      <div style="text-align: center;"><div style="width: 4px; height: 4px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">4</div></div>
+      <div style="text-align: center;"><div style="width: 8px; height: 8px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">8</div></div>
+      <div style="text-align: center;"><div style="width: 12px; height: 12px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">12</div></div>
+      <div style="text-align: center;"><div style="width: 16px; height: 16px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">16</div></div>
+      <div style="text-align: center;"><div style="width: 24px; height: 24px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">24</div></div>
+      <div style="text-align: center;"><div style="width: 32px; height: 32px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">32</div></div>
+      <div style="text-align: center;"><div style="width: 48px; height: 48px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">48</div></div>
+      <div style="text-align: center;"><div style="width: 64px; height: 64px; background: {{accent}}; border-radius: 2px;"></div><div class="swatch-hex" style="margin-top: 8px;">64</div></div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2F6F62","options":["#2F6F62","#2F5FB0","#6B4A7A","#B0662F"]},"$preview":{"width":1440,"height":1760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#2F6F62' };
+  }
+}
+</script>
+</body>
+</html>

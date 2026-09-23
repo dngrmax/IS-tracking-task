@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Команды</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; }
+  a { text-decoration: none; }
+  .navitem { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 8px; color: #C9C7BE; font-size: 14px; font-weight: 500; }
+  .navitem.active { background: #2C2A25; color: #FFFFFF; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .avatar { border-radius: 999px; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 600; flex-shrink: 0; }
+  .ghostbtn { display: inline-flex; align-items: center; gap: 8px; border-radius: 8px; border: 1px solid #D6D3C6; background: #FFFFFF; color: #1C1B18; font-size: 13px; font-weight: 500; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif; text-decoration: none; }
+  .teamcard { display: block; border-radius: 10px; padding: 14px 16px; border: 1px solid #E4E2D8; }
+  .member-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid #E4E2D8; }
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; background: #F5F4EF; overflow: hidden; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18;">
+
+  <div style="width: 232px; flex-shrink: 0; background: #1C1B18; display: flex; flex-direction: column; padding: 24px 16px; box-sizing: border-box;">
+    <div style="padding: 0 8px 24px 8px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+      <div style="font-family: 'Space Grotesk', sans-serif; font-size: 19px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.01em;">TaskTrack</div>
+      <div style="font-size: 12px; color: #9B998E; margin-top: 2px;">Учёт выполнения задач</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 4px;">
+      <a href="Main.dc.html" class="navitem">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6l1.4 1.4L8 4.8"/><path d="M4 12l1.4 1.4L8 10.8"/><path d="M4 18l1.4 1.4L8 16.8"/></svg>
+        <span>Задачи</span>
+      </a>
+      <a href="Teams.dc.html" class="navitem active" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.3 20c0-3.6 2.9-6 5.7-6s5.7 2.4 5.7 6"/><circle cx="18" cy="9" r="2.4"/><path d="M15.6 14.2c2.2.3 4.2 2.3 4.7 5.8"/></svg>
+        <span>Команды</span>
+      </a>
+      <a href="UsersAdmin.dc.html" class="navitem">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>
+        <span>Пользователи</span>
+      </a>
+    </div>
+    <div style="flex-grow: 1;"></div>
+    <div style="font-size: 11px; color: #6B6A61; padding: 0 8px;">TaskTrack · v0.1</div>
+  </div>
+
+  <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column;">
+
+    <div style="height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #E4E2D8; background: #FFFFFF; box-sizing: border-box;">
+      <div style="font-family: 'Space Grotesk', sans-serif; font-size: 21px; font-weight: 600;">Команды</div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="avatar" style="width: 32px; height: 32px; background: #E4EEEC; color: #235850; font-size: 12px;">АИ</div>
+        <a href="Login.dc.html" class="ghostbtn" style="height: 36px; padding: 0 14px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M15 16l4-4-4-4"/><path d="M19 12H9"/></svg>
+          Выход
+        </a>
+      </div>
+    </div>
+
+    <div style="flex-grow: 1; padding: 28px 32px; box-sizing: border-box; display: flex; gap: 24px; min-height: 0;">
+
+      <div style="width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; min-height: 0;">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <div style="font-size: 13px; font-weight: 600; color: #6B6A61; text-transform: uppercase; letter-spacing: 0.03em;">Все команды</div>
+          <button type="button" style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 7px; border: none; background: {{accent}}; color: #FFFFFF; font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            Создать
+          </button>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; overflow: auto;">
+          <div class="teamcard" style="background: #E4EEEC; border-color: #BFDBD5;">
+            <div style="font-size: 14.5px; font-weight: 600;">Отдел продаж</div>
+            <div style="font-size: 12.5px; color: #6B6A61; margin-top: 4px;">Тимлид: с.ковалёва</div>
+            <div style="font-size: 12px; color: #235850; font-weight: 600; margin-top: 8px;">5 участников</div>
+          </div>
+          <div class="teamcard" style="background: #FFFFFF;">
+            <div style="font-size: 14.5px; font-weight: 600;">Разработка</div>
+            <div style="font-size: 12.5px; color: #6B6A61; margin-top: 4px;">Тимлид: п.сидоров</div>
+            <div style="font-size: 12px; color: #6B6A61; margin-top: 8px;">8 участников</div>
+          </div>
+          <div class="teamcard" style="background: #FFFFFF;">
+            <div style="font-size: 14.5px; font-weight: 600;">HR</div>
+            <div style="font-size: 12.5px; color: #6B6A61; margin-top: 4px;">Тимлид: д.орлов</div>
+            <div style="font-size: 12px; color: #6B6A61; margin-top: 8px;">3 участника</div>
+          </div>
+          <div class="teamcard" style="background: #FFFFFF;">
+            <div style="font-size: 14.5px; font-weight: 600;">Инфраструктура</div>
+            <div style="font-size: 12.5px; color: #6B6A61; margin-top: 4px;">Тимлид: п.сидоров</div>
+            <div style="font-size: 12px; color: #6B6A61; margin-top: 8px;">4 участника</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="flex-grow: 1; background: #FFFFFF; border: 1px solid #E4E2D8; border-radius: 12px; padding: 32px; box-sizing: border-box; min-width: 0; overflow: auto;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+          <h1 style="font-family: 'Space Grotesk', sans-serif; font-size: 21px; font-weight: 600; margin: 0;">Отдел продаж</h1>
+          <button type="button" class="ghostbtn" style="height: 34px; padding: 0 12px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l.9-4L17.5 3.4a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1L8 19l-4 1Z"/></svg>
+            Редактировать
+          </button>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #FAF9F5; border-radius: 10px; margin-bottom: 24px;">
+          <div class="avatar" style="width: 36px; height: 36px; background: #E4EEEC; color: #235850; font-size: 13px;">СК</div>
+          <div style="flex-grow: 1;">
+            <div style="font-size: 14px; font-weight: 600;">с.ковалёва</div>
+            <div style="font-size: 12px; color: #9B998E;">s.kovaleva@company.ru</div>
+          </div>
+          <span class="badge" style="background: #E4EEEC; color: #235850;">Тимлид команды</span>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+          <div style="font-size: 13px; font-weight: 600; color: #6B6A61; text-transform: uppercase; letter-spacing: 0.03em;">Участники (5)</div>
+          <button type="button" class="ghostbtn" style="height: 32px; padding: 0 12px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            Добавить участника
+          </button>
+        </div>
+
+        <div>
+          <div class="member-row">
+            <div class="avatar" style="width: 28px; height: 28px; background: #EDEBE3; color: #5B5947; font-size: 10px;">ИП</div>
+            <div style="flex-grow: 1;"><div style="font-size: 13.5px; font-weight: 500;">и.петров</div><div style="font-size: 12px; color: #9B998E;">i.petrov@company.ru</div></div>
+            <span class="badge" style="background: #EDEBE3; color: #5B5947;">Сотрудник</span>
+            <button type="button" aria-label="Удалить из команды" style="width: 28px; height: 28px; border-radius: 7px; border: none; background: transparent; color: #9B998E; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14"/><path d="M19 5L5 19"/></svg>
+            </button>
+          </div>
+          <div class="member-row">
+            <div class="avatar" style="width: 28px; height: 28px; background: #EDEBE3; color: #5B5947; font-size: 10px;">НВ</div>
+            <div style="flex-grow: 1;"><div style="font-size: 13.5px; font-weight: 500;">н.волкова</div><div style="font-size: 12px; color: #9B998E;">n.volkova@company.ru</div></div>
+            <span class="badge" style="background: #EDEBE3; color: #5B5947;">Сотрудник</span>
+            <button type="button" aria-label="Удалить из команды" style="width: 28px; height: 28px; border-radius: 7px; border: none; background: transparent; color: #9B998E; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14"/><path d="M19 5L5 19"/></svg>
+            </button>
+          </div>
+          <div class="member-row" style="border-bottom: none;">
+            <div class="avatar" style="width: 28px; height: 28px; background: #EDEBE3; color: #5B5947; font-size: 10px;">АК</div>
+            <div style="flex-grow: 1;"><div style="font-size: 13.5px; font-weight: 500;">а.кузьмина</div><div style="font-size: 12px; color: #9B998E;">a.kuzmina@company.ru</div></div>
+            <span class="badge" style="background: #EDEBE3; color: #5B5947;">Сотрудник</span>
+            <button type="button" aria-label="Удалить из команды" style="width: 28px; height: 28px; border-radius: 7px; border: none; background: transparent; color: #9B998E; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14"/><path d="M19 5L5 19"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2F6F62","options":["#2F6F62","#2F5FB0","#6B4A7A","#B0662F"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#2F6F62' };
+  }
+}
+</script>
+</body>
+</html>

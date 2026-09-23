@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Главное окно — Задачи</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; }
+  a { text-decoration: none; }
+  .navitem { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 8px; color: #C9C7BE; font-size: 14px; font-weight: 500; }
+  .navitem.active { background: #2C2A25; color: #FFFFFF; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .dot { width: 6px; height: 6px; border-radius: 999px; display: inline-block; }
+  .avatar { border-radius: 999px; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 600; flex-shrink: 0; }
+  .row { display: grid; grid-template-columns: 3fr 1.3fr 1.1fr 1fr 1fr 0.6fr; gap: 16px; padding: 0 20px; align-items: center; border-bottom: 1px solid #E4E2D8; }
+  .ghostbtn { display: inline-flex; align-items: center; gap: 8px; border-radius: 8px; border: 1px solid #D6D3C6; background: #FFFFFF; color: #1C1B18; font-size: 13px; font-weight: 500; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif; }
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; background: #F5F4EF; overflow: hidden; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18;">
+
+  <div style="width: 232px; flex-shrink: 0; background: #1C1B18; display: flex; flex-direction: column; padding: 24px 16px; box-sizing: border-box;">
+    <div style="padding: 0 8px 24px 8px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+      <div style="font-family: 'Space Grotesk', sans-serif; font-size: 19px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.01em;">TaskTrack</div>
+      <div style="font-size: 12px; color: #9B998E; margin-top: 2px;">Учёт выполнения задач</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 4px;">
+      <a href="Main.dc.html" class="navitem active" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6l1.4 1.4L8 4.8"/><path d="M4 12l1.4 1.4L8 10.8"/><path d="M4 18l1.4 1.4L8 16.8"/></svg>
+        <span>Задачи</span>
+      </a>
+      <a href="Teams.dc.html" class="navitem">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.3 20c0-3.6 2.9-6 5.7-6s5.7 2.4 5.7 6"/><circle cx="18" cy="9" r="2.4"/><path d="M15.6 14.2c2.2.3 4.2 2.3 4.7 5.8"/></svg>
+        <span>Команды</span>
+      </a>
+      <a href="UsersAdmin.dc.html" class="navitem">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>
+        <span>Пользователи</span>
+      </a>
+    </div>
+    <div style="flex-grow: 1;"></div>
+    <div style="font-size: 11px; color: #6B6A61; padding: 0 8px;">TaskTrack · v0.1</div>
+  </div>
+
+  <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column;">
+
+    <div style="height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #E4E2D8; background: #FFFFFF; box-sizing: border-box;">
+      <div style="font-family: 'Space Grotesk', sans-serif; font-size: 21px; font-weight: 600;">Задачи</div>
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6B6A61;">
+          <span class="dot" style="background: #3C9A5C;"></span>Подключено
+        </div>
+        <div style="width: 1px; height: 28px; background: #E4E2D8;"></div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div class="avatar" style="width: 32px; height: 32px; background: #E4EEEC; color: #235850; font-size: 12px;">АИ</div>
+          <div>
+            <div style="font-size: 13px; font-weight: 600; line-height: 1.2;">a.ivanova</div>
+            <div style="font-size: 11px; color: #6B4A61; font-weight: 600;">Администратор</div>
+          </div>
+        </div>
+        <a href="Login.dc.html" class="ghostbtn" style="height: 36px; padding: 0 14px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M15 16l4-4-4-4"/><path d="M19 12H9"/></svg>
+          Выход
+        </a>
+      </div>
+    </div>
+
+    <div style="flex-grow: 1; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; min-height: 0;">
+
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <div style="display: flex; gap: 10px;">
+          <button type="button" class="ghostbtn" style="height: 36px; padding: 0 14px;">Статус: Все
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="ghostbtn" style="height: 36px; padding: 0 14px;">Команда: Все
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+        <a href="TaskForm.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 8px; background: {{accent}}; color: #FFFFFF; font-size: 14px; font-weight: 600;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          Новая задача
+        </a>
+      </div>
+
+      <div style="background: #FFFFFF; border: 1px solid #E4E2D8; border-radius: 12px; overflow: hidden; flex-grow: 1; display: flex; flex-direction: column; min-height: 0;">
+        <div class="row" style="height: 44px; background: #FAF9F5; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6B6A61;">
+          <div>Задача</div><div>Исполнитель</div><div>Команда</div><div>Статус</div><div>Срок</div><div></div>
+        </div>
+
+        <div class="row" style="height: 64px;">
+          <div>
+            <div style="font-size: 14px; font-weight: 500;">Подготовить отчёт по продажам за квартал</div>
+            <div style="font-size: 12px; color: #9B998E; margin-top: 2px;">Итоговый отчёт для совета директоров</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;"><div class="avatar" style="width: 24px; height: 24px; background: #EDEBE3; color: #5B5947; font-size: 10px;">ИП</div><span style="font-size: 13px;">и.петров</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">Отдел продаж</div>
+          <div><span class="badge" style="background: #FBEEDA; color: #92600F;"><span class="dot" style="background: #C4841F;"></span>В работе</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">24 сен 2026</div>
+          <div><a href="TaskDetails.dc.html" aria-label="Открыть задачу" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61; border: 1px solid #E4E2D8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </a></div>
+        </div>
+
+        <div class="row" style="height: 64px;">
+          <div><div style="font-size: 14px; font-weight: 500;">Обновить документацию API</div></div>
+          <div style="display: flex; align-items: center; gap: 8px;"><div class="avatar" style="width: 24px; height: 24px; background: #EDEBE3; color: #5B5947; font-size: 10px;">СК</div><span style="font-size: 13px;">с.ковалёва</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">Разработка</div>
+          <div><span class="badge" style="background: #E9EAF2; color: #454C7A;"><span class="dot" style="background: #6A72AD;"></span>Новая</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">30 сен 2026</div>
+          <div><a href="TaskDetails.dc.html" aria-label="Открыть задачу" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61; border: 1px solid #E4E2D8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </a></div>
+        </div>
+
+        <div class="row" style="height: 64px;">
+          <div><div style="font-size: 14px; font-weight: 500;">Провести собеседование кандидата</div></div>
+          <div style="display: flex; align-items: center; gap: 8px;"><div class="avatar" style="width: 24px; height: 24px; background: #EDEBE3; color: #5B5947; font-size: 10px;">ДО</div><span style="font-size: 13px;">д.орлов</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">HR</div>
+          <div><span class="badge" style="background: #E1F0E5; color: #1F6D3B;"><span class="dot" style="background: #3C9A5C;"></span>Выполнена</span></div>
+          <div style="font-size: 13px; color: #9B998E;">18 сен 2026</div>
+          <div><a href="TaskDetails.dc.html" aria-label="Открыть задачу" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61; border: 1px solid #E4E2D8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </a></div>
+        </div>
+
+        <div class="row" style="height: 64px;">
+          <div><div style="font-size: 14px; font-weight: 500; color: #9B998E; text-decoration: line-through;">Мигрировать базу на новый сервер</div></div>
+          <div style="display: flex; align-items: center; gap: 8px;"><div class="avatar" style="width: 24px; height: 24px; background: #EDEBE3; color: #5B5947; font-size: 10px;">ПС</div><span style="font-size: 13px; color: #9B998E;">п.сидоров</span></div>
+          <div style="font-size: 13px; color: #9B998E;">Разработка</div>
+          <div><span class="badge" style="background: #F5E3E0; color: #93382A;"><span class="dot" style="background: #B85142;"></span>Отменена</span></div>
+          <div style="font-size: 13px; color: #9B998E;">20 сен 2026</div>
+          <div><a href="TaskDetails.dc.html" aria-label="Открыть задачу" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61; border: 1px solid #E4E2D8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </a></div>
+        </div>
+
+        <div class="row" style="height: 64px;">
+          <div><div style="font-size: 14px; font-weight: 500;">Согласовать бюджет на Q4</div></div>
+          <div style="display: flex; align-items: center; gap: 8px;"><div class="avatar" style="width: 24px; height: 24px; background: #E4EEEC; color: #235850; font-size: 10px;">АИ</div><span style="font-size: 13px;">a.ivanova</span></div>
+          <div style="font-size: 13px; color: #9B998E;">—</div>
+          <div><span class="badge" style="background: #FBEEDA; color: #92600F;"><span class="dot" style="background: #C4841F;"></span>В работе</span></div>
+          <div style="display: flex; align-items: center; gap: 5px; font-size: 13px; color: #A23B2E; font-weight: 600;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l9 15.5H3l9-15.5Z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg>
+            15 сен 2026
+          </div>
+          <div><a href="TaskDetails.dc.html" aria-label="Открыть задачу" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61; border: 1px solid #E4E2D8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </a></div>
+        </div>
+
+        <div class="row" style="height: 64px; border-bottom: none;">
+          <div><div style="font-size: 14px; font-weight: 500;">Настроить резервное копирование</div></div>
+          <div style="display: flex; align-items: center; gap: 8px;"><div class="avatar" style="width: 24px; height: 24px; background: #EDEBE3; color: #5B5947; font-size: 10px;">ПС</div><span style="font-size: 13px;">п.сидоров</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">Инфраструктура</div>
+          <div><span class="badge" style="background: #E9EAF2; color: #454C7A;"><span class="dot" style="background: #6A72AD;"></span>Новая</span></div>
+          <div style="font-size: 13px; color: #6B6A61;">5 окт 2026</div>
+          <div><a href="TaskDetails.dc.html" aria-label="Открыть задачу" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61; border: 1px solid #E4E2D8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </a></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2F6F62","options":["#2F6F62","#2F5FB0","#6B4A7A","#B0662F"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#2F6F62' };
+  }
+}
+</script>
+</body>
+</html>

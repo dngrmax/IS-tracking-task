@@ -1,28 +1,27 @@
-"""Диалог создания/редактирования задачи.
+"""Модальное окно создания/редактирования задачи (TaskForm.dc.html).
 
 Показывает только то, что позволяет роль пользователя: WORKER видит все
 поля заблокированными, кроме статуса. Это исключительно удобство
 интерфейса (см. SERVER.md/CLIENT.md — "клиент может скрывать недоступные
 кнопки, но это не считается защитой") — реальная проверка прав всегда на
 сервере, и любая попытка обойти ограничение просто вернёт 403 от API.
+Кнопка удаления по дизайну живёт в TaskDetailsDialog, а не здесь.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import QDateTime
+from PySide6.QtCore import QDateTime, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateTimeEdit,
     QDialog,
-    QDialogButtonBox,
-    QFormLayout,
+    QGridLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
-    QPushButton,
     QTextEdit,
     QVBoxLayout,
 )
@@ -31,6 +30,9 @@ from app.core.app_context import AppContext
 from app.core.exceptions import ApiError
 from app.models.dto import RoleCode, TaskDto, TaskStatusCode, UserBriefDto, UserDto
 from app.models.requests import TaskCreateRequest
+from app.ui import icons
+from app.ui.components import Button, heading, label_role
+from app.ui.theme import COLORS, style
 from app.utils.errors import humanize_error
 from app.utils.labels import TASK_STATUS_LABELS
 from app.utils.qt_helpers import combo_enum_data
@@ -38,10 +40,11 @@ from app.utils.user_filters import is_pickable_user
 from app.workers.network_worker import run_async
 
 _EDITOR_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
+_FIELD_HEIGHT = 42
 
 
 class TaskFormDialog(QDialog):
-    """Возвращает результат через `result_task`/`deleted_task_id` после exec()."""
+    """Возвращает результат через `result_task` после exec()."""
 
     def __init__(self, context: AppContext, current_user: UserDto, task: TaskDto | None, parent=None) -> None:
         super().__init__(parent)
@@ -50,95 +53,158 @@ class TaskFormDialog(QDialog):
         self._task = task
         self._is_create = task is None
         self._can_edit_fields = current_user.role.code in _EDITOR_ROLES
-        self._can_delete = (not self._is_create) and self._can_edit_fields
 
         self.result_task: TaskDto | None = None
-        self.deleted_task_id: int | None = None
 
         self.setWindowTitle("Новая задача" if self._is_create else f"Задача №{task.id}")
-        self.setMinimumWidth(420)
+        self.setFixedWidth(560)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        style(self, f"background-color: {COLORS['bg_surface']}; border-radius: 16px;")
         self._build_ui()
         if self._can_edit_fields:
             self._load_assignable_users()
             self._load_team_options()
 
     def _build_ui(self) -> None:
-        self._title_edit = QLineEdit(self._task.title if self._task else "")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setSpacing(0)
+
+        header = QHBoxLayout()
+        header.addWidget(heading("Новая задача" if self._is_create else "Редактирование задачи", "h2"))
+        header.addStretch(1)
+        close_button = Button(variant="iconPlain", icon_name="close")
+        close_button.clicked.connect(self.reject)
+        header.addWidget(close_button)
+        layout.addLayout(header)
+        layout.addSpacing(22)
+
+        layout.addWidget(label_role("Название задачи"))
+        layout.addSpacing(6)
+        self._title_edit = self._line_edit(self._task.title if self._task else "", "Например: Подготовить отчёт по продажам")
         self._title_edit.setEnabled(self._can_edit_fields)
+        layout.addWidget(self._title_edit)
+        layout.addSpacing(16)
 
+        layout.addWidget(label_role("Описание"))
+        layout.addSpacing(6)
         self._description_edit = QTextEdit(self._task.description or "" if self._task else "")
+        self._description_edit.setPlaceholderText("Кратко опишите, что нужно сделать")
+        self._description_edit.setFixedHeight(88)
         self._description_edit.setEnabled(self._can_edit_fields)
-        self._description_edit.setFixedHeight(90)
+        layout.addWidget(self._description_edit)
+        layout.addSpacing(16)
 
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(6)
+
+        grid.addWidget(label_role("Исполнитель"), 0, 0)
+        grid.addWidget(label_role("Команда"), 0, 1)
         self._assignee_combo = QComboBox()
+        self._assignee_combo.setFixedHeight(_FIELD_HEIGHT)
         self._assignee_combo.setEnabled(self._can_edit_fields)
         self._assignee_combo.addItem("Загрузка сотрудников...", None)
-
         self._team_combo = QComboBox()
+        self._team_combo.setFixedHeight(_FIELD_HEIGHT)
         self._team_combo.setEnabled(self._can_edit_fields)
         if self._can_edit_fields:
             self._team_combo.addItem("Загрузка команд...", None)
         else:
             current_team = self._task.team if self._task else None
             self._team_combo.addItem(current_team.name if current_team else "Без команды", None)
+        grid.addWidget(self._assignee_combo, 1, 0)
+        grid.addWidget(self._team_combo, 1, 1)
+        layout.addLayout(grid)
+        layout.addSpacing(16)
 
-        self._due_checkbox = QCheckBox("Указать срок выполнения")
+        due_grid = QGridLayout()
+        due_grid.setHorizontalSpacing(16)
+        due_grid.setVerticalSpacing(6)
+        due_grid.addWidget(label_role("Срок выполнения"), 0, 0)
+
+        due_row = QHBoxLayout()
+        due_row.setSpacing(8)
+        self._due_checkbox = QCheckBox()
+        self._due_checkbox.setToolTip("Указать срок выполнения")
         self._due_checkbox.setEnabled(self._can_edit_fields)
         self._due_edit = QDateTimeEdit(QDateTime.currentDateTime().addDays(1))
         self._due_edit.setCalendarPopup(True)
+        self._due_edit.setDisplayFormat("dd.MM.yyyy HH:mm")
+        self._due_edit.setFixedHeight(_FIELD_HEIGHT)
         self._due_edit.setEnabled(False)
-        self._due_checkbox.toggled.connect(self._due_edit.setEnabled)
+        self._due_checkbox.toggled.connect(lambda checked: self._due_edit.setEnabled(checked and self._can_edit_fields))
         if self._task and self._task.due_date:
             self._due_checkbox.setChecked(True)
             self._due_edit.setDateTime(QDateTime(self._task.due_date))
+            self._due_edit.setEnabled(self._can_edit_fields)
         self._due_checkbox.setEnabled(self._can_edit_fields)
+        due_row.addWidget(self._due_checkbox)
+        due_row.addWidget(self._due_edit, stretch=1)
+        due_row_widget = QVBoxLayout()
+        due_row_widget.addLayout(due_row)
+        due_grid.addLayout(due_row_widget, 1, 0)
 
-        self._status_combo = QComboBox()
-        for status_code in TaskStatusCode:
-            self._status_combo.addItem(TASK_STATUS_LABELS[status_code], status_code)
-        if self._task:
-            index = self._status_combo.findData(self._task.status.code)
-            if index >= 0:
-                self._status_combo.setCurrentIndex(index)
-
-        form = QFormLayout()
-        form.addRow("Название:", self._title_edit)
-        form.addRow("Описание:", self._description_edit)
-        form.addRow("Исполнитель:", self._assignee_combo)
-        form.addRow("Команда:", self._team_combo)
-        form.addRow("", self._due_checkbox)
-        form.addRow("Срок:", self._due_edit)
         if not self._is_create:
-            form.addRow("Статус:", self._status_combo)
-            form.addRow("Создатель:", QLabel(f"{self._task.creator.login} ({self._task.creator.email})"))
-            form.addRow("Создана:", QLabel(_format_dt(self._task.created_at)))
-            form.addRow(
-                "Завершена:",
-                QLabel(_format_dt(self._task.completed_at) if self._task.completed_at else "—"),
+            due_grid.addWidget(label_role("Статус"), 0, 1)
+            self._status_combo = QComboBox()
+            self._status_combo.setFixedHeight(_FIELD_HEIGHT)
+            for status_code in TaskStatusCode:
+                self._status_combo.addItem(TASK_STATUS_LABELS[status_code], status_code)
+            if self._task:
+                index = self._status_combo.findData(self._task.status.code)
+                if index >= 0:
+                    self._status_combo.setCurrentIndex(index)
+            due_grid.addWidget(self._status_combo, 1, 1)
+        else:
+            self._status_combo = None
+            due_grid.addWidget(label_role("Статус"), 0, 1)
+            placeholder = QLabel("Новая")
+            placeholder.setFixedHeight(_FIELD_HEIGHT)
+            placeholder.setStyleSheet(
+                f"background-color: {COLORS['bg_surface_alt']}; border: 1px solid {COLORS['border_input']}; "
+                f"border-radius: 8px; padding: 0 14px; color: {COLORS['text_tertiary']};"
             )
+            due_grid.addWidget(placeholder, 1, 1)
 
-        self._error_label = QLabel("")
-        self._error_label.setObjectName("errorLabel")
-        self._error_label.setWordWrap(True)
-        self._error_label.hide()
+        layout.addLayout(due_grid)
+        layout.addSpacing(10)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self._on_save)
-        buttons.rejected.connect(self.reject)
-        self._save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
-        self._save_button.setProperty("cta", True)
+        if not self._is_create and self._task:
+            meta = QLabel(
+                f"Создатель: {self._task.creator.login} ({self._task.creator.email}) · "
+                f"Создана: {_format_dt(self._task.created_at)} · "
+                f"Завершена: {_format_dt(self._task.completed_at) if self._task.completed_at else '—'}"
+            )
+            meta.setWordWrap(True)
+            style(meta, f"font-size: 11.5px; color: {COLORS['text_tertiary']}; margin-top: 4px;")
+            layout.addWidget(meta)
+            layout.addSpacing(10)
 
-        layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(self._error_label)
+        self._error_box = QLabel("")
+        self._error_box.setWordWrap(True)
+        style(self._error_box, f"color: {COLORS['danger']}; font-size: 12.5px;")
+        self._error_box.hide()
+        layout.addWidget(self._error_box)
+        layout.addSpacing(16)
 
-        if self._can_delete:
-            self._delete_button = QPushButton("Удалить задачу")
-            self._delete_button.setProperty("danger", True)
-            self._delete_button.clicked.connect(self._on_delete)
-            layout.addWidget(self._delete_button)
+        buttons_row = QHBoxLayout()
+        buttons_row.addStretch(1)
+        cancel_button = Button("Отмена", variant="ghost", height=40)
+        cancel_button.clicked.connect(self.reject)
+        self._save_button = Button(
+            "Создать задачу" if self._is_create else "Сохранить", variant="primary", height=40
+        )
+        self._save_button.clicked.connect(self._on_save)
+        buttons_row.addWidget(cancel_button)
+        buttons_row.addWidget(self._save_button)
+        layout.addLayout(buttons_row)
 
-        layout.addWidget(buttons)
+    def _line_edit(self, text: str, placeholder: str) -> QLineEdit:
+        edit = QLineEdit(text)
+        edit.setPlaceholderText(placeholder)
+        edit.setFixedHeight(_FIELD_HEIGHT)
+        return edit
 
     def _load_assignable_users(self) -> None:
         """ADMIN выбирает исполнителя из всех пользователей (GET /users).
@@ -298,39 +364,12 @@ class TaskFormDialog(QDialog):
         self._set_busy(False)
         self._show_error(_task_error_message(exc))
 
-    def _on_delete(self) -> None:
-        assert self._task is not None
-        confirm = QMessageBox.question(
-            self,
-            "Удаление задачи",
-            f'Удалить задачу "{self._task.title}"?',
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        )
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-
-        task_id = self._task.id
-        self._set_busy(True)
-        run_async(
-            self._context.thread_pool,
-            lambda: self._context.tasks_api.delete_task(task_id),
-            lambda _result: self._on_delete_success(task_id),
-            self._on_save_failed,
-        )
-
-    def _on_delete_success(self, task_id: int) -> None:
-        self._set_busy(False)
-        self.deleted_task_id = task_id
-        self.accept()
-
     def _set_busy(self, busy: bool) -> None:
         self._save_button.setEnabled(not busy)
-        if self._can_delete:
-            self._delete_button.setEnabled(not busy)
 
     def _show_error(self, message: str) -> None:
-        self._error_label.setText(message)
-        self._error_label.show()
+        self._error_box.setText(message)
+        self._error_box.show()
 
 
 def _task_error_message(exc: Exception) -> str:

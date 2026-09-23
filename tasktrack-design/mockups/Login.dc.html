@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Вход в систему</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; }
+  a { color: #2F6F62; }
+  a:hover { color: #235850; }
+  .field-label { font-size: 13px; font-weight: 600; color: #1C1B18; margin-bottom: 6px; display: block; }
+  .field-input { width: 100%; height: 44px; box-sizing: border-box; border-radius: 8px; border: 1px solid #D6D3C6; padding: 0 14px; font-size: 14px; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18; }
+  .field-input::placeholder { color: #9B998E; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .dot { width: 6px; height: 6px; border-radius: 999px; display: inline-block; }
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; display: flex; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18; overflow: hidden;">
+
+  <div style="width: 640px; flex-shrink: 0; background: #1C1B18; display: flex; flex-direction: column; justify-content: center; padding: 72px; box-sizing: border-box;">
+    <div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.01em;">TaskTrack</div>
+    <div style="font-size: 16px; line-height: 1.6; color: #C9C7BE; margin-top: 16px; max-width: 380px;">Единая система учёта выполнения задач для команд и руководителей. Все действия и статусы подтверждает сервер.</div>
+    <div style="display: flex; gap: 10px; margin-top: 40px;">
+      <span class="badge" style="background: rgba(233,234,242,0.14); color: #C7CBE8;"><span class="dot" style="background: #8B92D6;"></span>Новая</span>
+      <span class="badge" style="background: rgba(251,238,218,0.14); color: #F0CE9C;"><span class="dot" style="background: #E0A94A;"></span>В работе</span>
+      <span class="badge" style="background: rgba(225,240,229,0.14); color: #A9E0BB;"><span class="dot" style="background: #5CC17F;"></span>Выполнена</span>
+    </div>
+  </div>
+
+  <div style="flex-grow: 1; background: #FFFFFF; display: flex; align-items: center; justify-content: center;">
+    <div style="width: 360px;">
+      <h1 style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 600; margin: 0;">Вход в систему</h1>
+      <p style="font-size: 13px; color: #6B6A61; margin: 8px 0 28px 0; line-height: 1.5;">Введите логин и пароль, выданные администратором после подтверждения регистрации.</p>
+
+      <form>
+        <div style="margin-bottom: 18px;">
+          <label class="field-label" for="login">Логин</label>
+          <input class="field-input" id="login" type="text" placeholder="a.ivanova">
+        </div>
+        <div style="margin-bottom: 10px;">
+          <label class="field-label" for="password">Пароль</label>
+          <input class="field-input" id="password" type="password" placeholder="••••••••">
+        </div>
+
+        <div style="display: flex; align-items: flex-start; gap: 8px; background: #F5E3E0; color: #93382A; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; line-height: 1.4; margin: 14px 0 20px 0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 1px;"><path d="M12 4.5l9 15.5H3l9-15.5Z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg>
+          <span>Неверный логин или пароль. Проверьте данные и попробуйте снова.</span>
+        </div>
+
+        <button type="submit" style="width: 100%; height: 44px; border-radius: 8px; border: none; background: {{accent}}; color: #FFFFFF; font-size: 14px; font-weight: 600; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif;">Войти</button>
+      </form>
+
+      <div style="text-align: center; font-size: 13px; color: #6B6A61; margin-top: 24px;">
+        Нет аккаунта? <a href="Registration.dc.html" style="font-weight: 600;">Зарегистрироваться</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2F6F62","options":["#2F6F62","#2F5FB0","#6B4A7A","#B0662F"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#2F6F62' };
+  }
+}
+</script>
+</body>
+</html>

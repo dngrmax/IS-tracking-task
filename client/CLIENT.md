@@ -61,20 +61,31 @@ client/
 │   ├── workers/
 │   │   └── network_worker.py               # ApiWorker/run_async — сеть в QThreadPool
 │   ├── ui/
+│   │   ├── theme.py                          # дизайн-токены TaskTrack (SPEC.md), QSS, загрузка шрифтов
+│   │   ├── icons.py                           # инлайновые SVG-иконки (stroke-стиль) → QIcon/QPixmap
+│   │   ├── components.py                       # Avatar/Badge/Button-варианты, заголовки, метки
+│   │   ├── sidebar.py                            # боковая навигация (232px, тёмная)
+│   │   ├── topbar.py                              # верхняя панель контентной области (64px)
 │   │   ├── login_window.py                  # экран входа
-│   │   ├── registration_window.py            # экран регистрации
-│   │   ├── main_window.py                     # каркас: топбар, вкладки, статус WS
+│   │   ├── registration_window.py            # экран регистрации (форма → «заявка отправлена»)
+│   │   ├── main_window.py                     # каркас: sidebar + topbar + стек экранов, статус WS
 │   │   ├── tasks/
-│   │   │   ├── tasks_widget.py                 # таблица задач + фильтр по статусу
-│   │   │   └── task_form_dialog.py              # создание/просмотр/редактирование задачи
+│   │   │   ├── tasks_widget.py                 # таблица задач + фильтры (статус/команда)
+│   │   │   ├── task_details_panel.py            # боковая панель деталей задачи (поверх таблицы)
+│   │   │   └── task_form_dialog.py              # создание/редактирование задачи (модалка)
 │   │   ├── teams/
 │   │   │   ├── teams_widget.py                   # список команд + состав участников (ADMIN)
+│   │   │   ├── my_team_widget.py                  # своя команда, только чтение (WORKER/TEAM_LEAD)
 │   │   │   └── team_form_dialog.py                # создание/переименование команды, смена лида
 │   │   └── users/
 │   │       └── users_widget.py                   # управление пользователями (ADMIN)
 │   └── utils/
 │       ├── errors.py                       # ApiError/NetworkError → понятный текст
+│       ├── labels.py                        # русские подписи ролей/статусов
+│       ├── paths.py                          # resource_path() — путь к resources/ (исходники/PyInstaller)
 │       └── qt_helpers.py                    # combo_enum_data — безопасное чтение enum из QComboBox
+├── resources/
+│   └── fonts/                          # Space Grotesk / IBM Plex Sans (вариативные .ttf, см. theme.py)
 ├── tests/                              # pytest: DTO, HTTP-клиент, session, WS-события, network worker, ошибки
 ├── pyproject.toml
 ├── .env.example

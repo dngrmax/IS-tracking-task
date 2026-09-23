@@ -1,24 +1,28 @@
-"""Главное окно: верхняя панель (пользователь/выход), вкладки, индикатор
+"""Главное окно: боковая навигация + верхняя панель + стек экранов.
 
-состояния WebSocket-соединения в статус-баре. Композиционный корень для
-подключения сигналов WebSocketClient к конкретным виджетам (TasksWidget,
-UsersWidget) — сам WebSocketClient ничего не знает про QWidget.
+Композиционный корень для подключения сигналов WebSocketClient к
+конкретным виджетам (TasksWidget, UsersWidget) — сам WebSocketClient
+ничего не знает про QWidget.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from app.api.auth_api import SESSION_COOKIE_NAME
 from app.core.app_context import AppContext
 from app.models.dto import RoleCode, UserDto
+from app.ui.sidebar import Sidebar
 from app.ui.tasks.tasks_widget import TasksWidget
 from app.ui.teams.my_team_widget import MyTeamWidget
 from app.ui.teams.teams_widget import TeamsWidget
-from app.ui.theme import set_tone
+from app.ui.theme import COLORS, style
+from app.ui.topbar import TopBar
 from app.ui.users.users_widget import UsersWidget
 from app.workers.network_worker import run_async
+
+_TITLES = {"tasks": "Задачи", "teams": "Команды", "users": "Пользователи"}
 
 
 class MainWindow(QMainWindow):
@@ -29,7 +33,9 @@ class MainWindow(QMainWindow):
         self._context = context
         self._user = user
         self.setWindowTitle("Учёт выполнения задач")
-        self.resize(900, 600)
+        self.resize(1440, 900)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        style(self, f"background-color: {COLORS['bg_app']};")
 
         self._users_widget: UsersWidget | None = None
         self._build_ui()
@@ -37,33 +43,57 @@ class MainWindow(QMainWindow):
         self._start_websocket()
 
     def _build_ui(self) -> None:
+        is_admin = self._user.role.code == RoleCode.ADMIN
         central = QWidget()
-        layout = QVBoxLayout(central)
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        top_bar = QHBoxLayout()
-        top_bar.addWidget(QLabel(f"<b>{self._user.login}</b> ({self._user.role.name})"))
-        top_bar.addStretch()
-        logout_button = QPushButton("Выход")
-        logout_button.clicked.connect(self._on_logout)
-        top_bar.addWidget(logout_button)
-        layout.addLayout(top_bar)
+        self._sidebar = Sidebar(show_users=is_admin)
+        self._sidebar.navigate_requested.connect(self._on_navigate)
+        root.addWidget(self._sidebar)
 
-        tabs = QTabWidget()
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+
+        self._topbar = TopBar(self._user)
+        self._topbar.logout_requested.connect(self._on_logout)
+        content_layout.addWidget(self._topbar)
+
+        self._stack = QStackedWidget()
+        content_layout.addWidget(self._stack, stretch=1)
+        root.addWidget(content, stretch=1)
+
         self._tasks_widget = TasksWidget(self._context, self._user)
-        tabs.addTab(self._tasks_widget, "Задачи")
+        self._stack.addWidget(self._tasks_widget)
 
-        if self._user.role.code == RoleCode.ADMIN:
+        if is_admin:
             self._users_widget = UsersWidget(self._context)
-            tabs.addTab(self._users_widget, "Пользователи")
-            tabs.addTab(TeamsWidget(self._context), "Команды")
+            teams_page: QWidget = TeamsWidget(self._context)
         else:
-            tabs.addTab(MyTeamWidget(self._context, self._user), "Команда")
+            teams_page = MyTeamWidget(self._context, self._user)
+        self._teams_page = teams_page
+        self._stack.addWidget(self._teams_page)
 
-        layout.addWidget(tabs)
+        if self._users_widget is not None:
+            self._stack.addWidget(self._users_widget)
+
         self.setCentralWidget(central)
+        self.statusBar().hide()
 
-        self._connection_label = QLabel("Соединение: —")
-        self.statusBar().addPermanentWidget(self._connection_label)
+        self._sidebar.set_active("tasks")
+        self._topbar.set_title(_TITLES["tasks"])
+
+    def _on_navigate(self, key: str) -> None:
+        self._topbar.set_title(_TITLES.get(key, ""))
+        if key == "tasks":
+            self._stack.setCurrentWidget(self._tasks_widget)
+        elif key == "teams":
+            self._stack.setCurrentWidget(self._teams_page)
+        elif key == "users" and self._users_widget is not None:
+            self._stack.setCurrentWidget(self._users_widget)
 
     def _connect_websocket(self) -> None:
         """Подключается к сигналам общего (пережившего logout/login) WebSocketClient.
@@ -87,16 +117,13 @@ class MainWindow(QMainWindow):
             ws.user_event.connect(self._users_widget.handle_user_event)
 
     def _on_ws_connected(self) -> None:
-        self._connection_label.setText("Соединение: подключено")
-        set_tone(self._connection_label, "ok")
+        self._topbar.set_connection_state("ok")
 
     def _on_ws_disconnected(self) -> None:
-        self._connection_label.setText("Соединение: переподключение...")
-        set_tone(self._connection_label, "warn")
+        self._topbar.set_connection_state("warn")
 
     def _on_ws_connection_error(self, message: str) -> None:
-        self._connection_label.setText(f"Соединение: ошибка ({message})")
-        set_tone(self._connection_label, "error")
+        self._topbar.set_connection_error(message)
 
     def _start_websocket(self) -> None:
         token = self._context.http_client.cookie_value(SESSION_COOKIE_NAME)

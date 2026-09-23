@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Новая задача</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; }
+  .field-label { font-size: 13px; font-weight: 600; color: #1C1B18; margin-bottom: 6px; display: block; }
+  .field-input { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid #D6D3C6; padding: 0 14px; font-size: 14px; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18; height: 42px; }
+  .field-input::placeholder { color: #9B998E; }
+  .field-select { width: 100%; box-sizing: border-box; height: 42px; border-radius: 8px; border: 1px solid #D6D3C6; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: #1C1B18; background: #FFFFFF; }
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; position: relative; font-family: 'IBM Plex Sans', sans-serif; color: #1C1B18; overflow: hidden; background: #F5F4EF;">
+
+  <div style="position: absolute; inset: 0; display: flex; filter: saturate(0.85);">
+    <div style="width: 232px; flex-shrink: 0; background: #1C1B18;"></div>
+    <div style="flex-grow: 1; display: flex; flex-direction: column;">
+      <div style="height: 64px; background: #FFFFFF; border-bottom: 1px solid #E4E2D8;"></div>
+      <div style="flex-grow: 1; padding: 28px 32px; box-sizing: border-box;">
+        <div style="background: #FFFFFF; border: 1px solid #E4E2D8; border-radius: 12px; height: 100%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="position: absolute; inset: 0; background: rgba(28,27,24,0.34); display: flex; align-items: center; justify-content: center;">
+    <div style="width: 560px; background: #FFFFFF; border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,0.24); box-sizing: border-box; padding: 32px;">
+
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px;">
+        <h1 style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600; margin: 0;">Новая задача</h1>
+        <a href="Main.dc.html" aria-label="Закрыть" style="width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6B6A61;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14"/><path d="M19 5L5 19"/></svg>
+        </a>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label class="field-label" for="ttitle">Название задачи</label>
+        <input class="field-input" id="ttitle" type="text" placeholder="Например: Подготовить отчёт по продажам">
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label class="field-label" for="tdesc">Описание</label>
+        <textarea id="tdesc" class="field-input" style="height: 88px; padding-top: 10px; resize: none; font-family: 'IBM Plex Sans', sans-serif;" placeholder="Кратко опишите, что нужно сделать"></textarea>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+        <div>
+          <label class="field-label" for="tassignee">Исполнитель</label>
+          <div class="field-select" id="tassignee">
+            <span style="display: flex; align-items: center; gap: 8px;"><span style="width: 20px; height: 20px; border-radius: 999px; background: #EDEBE3; color: #5B5947; font-size: 9px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; display: inline-flex; align-items: center; justify-content: center;">ИП</span>и.петров</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6B6A61" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="tteam">Команда</label>
+          <div class="field-select" id="tteam">
+            <span>Отдел продаж</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6B6A61" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 26px;">
+        <div>
+          <label class="field-label" for="tdue">Срок выполнения</label>
+          <div class="field-select" id="tdue">
+            <span style="display: flex; align-items: center; gap: 8px; color: #1C1B18;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6A61" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
+              24.09.2026
+            </span>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="tstatus">Статус</label>
+          <div class="field-select" id="tstatus" style="color: #9B998E; background: #FAF9F5;">
+            <span>Новая</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 12px;">
+        <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 8px; border: 1px solid #D6D3C6; color: #1C1B18; font-size: 14px; font-weight: 500;">Отмена</a>
+        <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 8px; background: {{accent}}; color: #FFFFFF; font-size: 14px; font-weight: 600;">Создать задачу</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2F6F62","options":["#2F6F62","#2F5FB0","#6B4A7A","#B0662F"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#2F6F62' };
+  }
+}
+</script>
+</body>
+</html>
