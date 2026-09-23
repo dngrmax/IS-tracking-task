@@ -192,6 +192,8 @@ class StatisticsService:
 
         if date_from is None:
             raise BadRequestError("Для произвольного периода необходимо указать date_from")
+        if date_from.date() > now.date():
+            raise BadRequestError("date_from не может быть позже сегодняшней даты")
         if date_to is not None and date_to < date_from:
             raise BadRequestError("date_to не может быть раньше date_from")
         return date_from, date_to

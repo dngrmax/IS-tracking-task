@@ -9,10 +9,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -23,12 +21,11 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.app_context import AppContext
-from app.models.dto import PeriodFilter, TeamStatisticsDto, UserStatisticsDto
+from app.models.dto import TeamStatisticsDto, UserStatisticsDto
 from app.ui.statistics.cards_widget import StatisticsCardsWidget
+from app.ui.statistics.period_filter_widget import PeriodFilterWidget
 from app.ui.statistics.user_statistics_dialog import UserStatisticsDialog
 from app.utils.errors import humanize_error
-from app.utils.labels import PERIOD_LABELS
-from app.utils.qt_helpers import combo_enum_data
 from app.workers.network_worker import run_async
 
 _TEAM_COLUMNS = ["Команда", "Всего", "Выполнено", "В работе", "Просрочено", "Выполнение"]
@@ -46,16 +43,13 @@ class AdminStatisticsWidget(QWidget):
         self.refresh()
 
     def _build_ui(self) -> None:
-        self._period_filter = QComboBox()
-        for period in PeriodFilter:
-            self._period_filter.addItem(PERIOD_LABELS[period], period)
-        self._period_filter.currentIndexChanged.connect(lambda _i: self.refresh())
+        self._period_filter = PeriodFilterWidget()
+        self._period_filter.changed.connect(self.refresh)
 
         self._refresh_button = QPushButton("Обновить")
         self._refresh_button.clicked.connect(self.refresh)
 
         toolbar = QHBoxLayout()
-        toolbar.addWidget(QLabel("Период:"))
         toolbar.addWidget(self._period_filter)
         toolbar.addWidget(self._refresh_button)
         toolbar.addStretch()
@@ -91,22 +85,24 @@ class AdminStatisticsWidget(QWidget):
         layout.addWidget(tabs)
 
     def refresh(self) -> None:
-        period = combo_enum_data(self._period_filter, PeriodFilter) or PeriodFilter.ALL_TIME
+        period = self._period_filter.period()
+        date_from = self._period_filter.date_from()
+        date_to = self._period_filter.date_to()
         run_async(
             self._context.thread_pool,
-            lambda: self._context.statistics_api.get_admin_summary(period),
+            lambda: self._context.statistics_api.get_admin_summary(period, date_from, date_to),
             self._on_summary_loaded,
             self._on_load_failed,
         )
         run_async(
             self._context.thread_pool,
-            lambda: self._context.statistics_api.get_teams_statistics(period),
+            lambda: self._context.statistics_api.get_teams_statistics(period, date_from, date_to),
             self._on_teams_loaded,
             self._on_load_failed,
         )
         run_async(
             self._context.thread_pool,
-            lambda: self._context.statistics_api.get_all_users_statistics(period),
+            lambda: self._context.statistics_api.get_all_users_statistics(period, date_from, date_to),
             self._on_users_loaded,
             self._on_load_failed,
         )
@@ -175,8 +171,12 @@ class AdminStatisticsWidget(QWidget):
         user = self._users.get(item.data(_USER_ROLE))
         if user is None:
             return
-        period = combo_enum_data(self._period_filter, PeriodFilter) or PeriodFilter.ALL_TIME
-        dialog = UserStatisticsDialog(self._context, user, period, can_refresh=True, parent=self)
+        period = self._period_filter.period()
+        date_from = self._period_filter.date_from()
+        date_to = self._period_filter.date_to()
+        dialog = UserStatisticsDialog(
+            self._context, user, period, date_from, date_to, can_refresh=True, parent=self
+        )
         dialog.exec()
 
     def on_tasks_changed(self) -> None:

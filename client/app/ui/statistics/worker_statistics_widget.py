@@ -6,14 +6,12 @@ StatisticsCardsWidget, которые просто рендерят DTO, при�
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app.core.app_context import AppContext
-from app.models.dto import PeriodFilter
 from app.ui.statistics.cards_widget import StatisticsCardsWidget
+from app.ui.statistics.period_filter_widget import PeriodFilterWidget
 from app.utils.errors import humanize_error
-from app.utils.labels import PERIOD_LABELS
-from app.utils.qt_helpers import combo_enum_data
 from app.workers.network_worker import run_async
 
 
@@ -25,16 +23,13 @@ class WorkerStatisticsWidget(QWidget):
         self.refresh()
 
     def _build_ui(self) -> None:
-        self._period_filter = QComboBox()
-        for period in PeriodFilter:
-            self._period_filter.addItem(PERIOD_LABELS[period], period)
-        self._period_filter.currentIndexChanged.connect(lambda _i: self.refresh())
+        self._period_filter = PeriodFilterWidget()
+        self._period_filter.changed.connect(self.refresh)
 
         self._refresh_button = QPushButton("Обновить")
         self._refresh_button.clicked.connect(self.refresh)
 
         toolbar = QHBoxLayout()
-        toolbar.addWidget(QLabel("Период:"))
         toolbar.addWidget(self._period_filter)
         toolbar.addWidget(self._refresh_button)
         toolbar.addStretch()
@@ -47,10 +42,12 @@ class WorkerStatisticsWidget(QWidget):
         layout.addStretch()
 
     def refresh(self) -> None:
-        period = combo_enum_data(self._period_filter, PeriodFilter) or PeriodFilter.ALL_TIME
+        period = self._period_filter.period()
+        date_from = self._period_filter.date_from()
+        date_to = self._period_filter.date_to()
         run_async(
             self._context.thread_pool,
-            lambda: self._context.statistics_api.get_my_statistics(period),
+            lambda: self._context.statistics_api.get_my_statistics(period, date_from, date_to),
             self._on_loaded,
             self._on_load_failed,
         )

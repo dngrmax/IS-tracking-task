@@ -9,6 +9,8 @@ GET /statistics/admin/users/{id}, чтобы получить самые све�
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from PySide6.QtWidgets import QDialog, QFormLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from app.core.app_context import AppContext
@@ -22,6 +24,8 @@ class UserStatisticsDialog(QDialog):
         context: AppContext,
         initial: UserStatisticsDto,
         period: PeriodFilter,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
         *,
         can_refresh: bool,
         parent: QWidget | None = None,
@@ -30,6 +34,8 @@ class UserStatisticsDialog(QDialog):
         self._context = context
         self._user_id = initial.user_id
         self._period = period
+        self._date_from = date_from
+        self._date_to = date_to
         self.setWindowTitle(f"Статистика: {initial.login}")
 
         self._teams_label = QLabel()
@@ -58,7 +64,9 @@ class UserStatisticsDialog(QDialog):
         if can_refresh:
             run_async(
                 self._context.thread_pool,
-                lambda: self._context.statistics_api.get_user_statistics(self._user_id, self._period),
+                lambda: self._context.statistics_api.get_user_statistics(
+                    self._user_id, self._period, self._date_from, self._date_to
+                ),
                 self._render,
                 lambda _exc: None,
             )

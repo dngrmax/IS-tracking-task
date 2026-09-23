@@ -276,3 +276,22 @@ async def test_period_filter_excludes_older_tasks(client: AsyncClient, db: Async
 
     missing_date_from = await client.get("/statistics/me", params={"period": "CUSTOM"})
     assert missing_date_from.status_code == 400
+
+    date_to_before_date_from = await client.get(
+        "/statistics/me",
+        params={
+            "period": "CUSTOM",
+            "date_from": datetime.now(timezone.utc).isoformat(),
+            "date_to": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        },
+    )
+    assert date_to_before_date_from.status_code == 400
+
+    date_from_in_future = await client.get(
+        "/statistics/me",
+        params={
+            "period": "CUSTOM",
+            "date_from": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert date_from_in_future.status_code == 400
