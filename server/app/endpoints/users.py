@@ -65,3 +65,11 @@ async def deactivate_user(
     user_service: UserService = Depends(get_user_service),
 ) -> User:
     return await user_service.deactivate_user(user_id)
+
+
+@router.post("/{user_id}/reactivate", response_model=UserRead, dependencies=[Depends(admin_only)])
+async def reactivate_user(
+    user_id: int,
+    user_service: UserService = Depends(get_user_service),
+) -> User:
+    return await user_service.reactivate_user(user_id)

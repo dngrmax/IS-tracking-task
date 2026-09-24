@@ -20,8 +20,11 @@ class StatisticsSummary(BaseModel):
     in_progress_tasks: int
     completed_tasks: int
     overdue_tasks: int
+    cancelled_tasks: int
     completion_rate: float
     overdue_rate: float
+    avg_completion_hours: float | None
+    on_time_completion_rate: float | None
     status_breakdown: dict[str, int]
 
 
@@ -52,4 +55,6 @@ class TeamStatistics(BaseModel):
     overdue_tasks: int
     completion_rate: float
     overdue_rate: float
+    avg_completion_hours: float | None
+    on_time_completion_rate: float | None
     status_breakdown: dict[str, int]

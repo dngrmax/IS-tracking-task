@@ -96,8 +96,11 @@ STATISTICS_SUMMARY_JSON = {
     "in_progress_tasks": 4,
     "completed_tasks": 2,
     "overdue_tasks": 1,
+    "cancelled_tasks": 1,
     "completion_rate": 20.0,
     "overdue_rate": 10.0,
+    "avg_completion_hours": 5.5,
+    "on_time_completion_rate": 50.0,
     "status_breakdown": {"NEW": 3, "IN_PROGRESS": 4, "DONE": 2, "CANCELLED": 1},
 }
 
@@ -124,6 +127,8 @@ TEAM_STATISTICS_JSON = {
     "overdue_tasks": 0,
     "completion_rate": 37.5,
     "overdue_rate": 0.0,
+    "avg_completion_hours": 12.0,
+    "on_time_completion_rate": 66.7,
     "status_breakdown": {"NEW": 2, "IN_PROGRESS": 3, "DONE": 3, "CANCELLED": 0},
 }
 
@@ -134,6 +139,17 @@ def test_statistics_summary_dto_parses_status_breakdown() -> None:
     assert summary.total_tasks == 10
     assert summary.completion_rate == 20.0
     assert summary.status_breakdown["DONE"] == 2
+    assert summary.cancelled_tasks == 1
+    assert summary.avg_completion_hours == 5.5
+    assert summary.on_time_completion_rate == 50.0
+
+
+def test_statistics_summary_dto_handles_none_optional_metrics() -> None:
+    data = dict(STATISTICS_SUMMARY_JSON, avg_completion_hours=None, on_time_completion_rate=None)
+    summary = StatisticsSummaryDto.from_dict(data)
+
+    assert summary.avg_completion_hours is None
+    assert summary.on_time_completion_rate is None
 
 
 def test_user_statistics_dto_parses_teams_list() -> None:
@@ -149,6 +165,8 @@ def test_team_statistics_dto_parses_status_breakdown() -> None:
 
     assert stats.team_name == "Backend team"
     assert stats.status_breakdown["IN_PROGRESS"] == 3
+    assert stats.avg_completion_hours == 12.0
+    assert stats.on_time_completion_rate == 66.7
 
 
 def test_task_dto_parses_optional_dates_when_present() -> None:

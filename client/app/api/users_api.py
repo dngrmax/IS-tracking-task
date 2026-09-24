@@ -48,3 +48,7 @@ class UsersApi:
     def deactivate(self, user_id: int) -> UserDto:
         body = cast(JsonObject, self._http.delete(f"/users/{user_id}"))
         return UserDto.from_dict(body)
+
+    def reactivate(self, user_id: int) -> UserDto:
+        body = cast(JsonObject, self._http.post(f"/users/{user_id}/reactivate"))
+        return UserDto.from_dict(body)

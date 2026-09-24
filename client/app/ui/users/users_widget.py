@@ -87,6 +87,9 @@ class UsersWidget(QWidget):
         self._deactivate_button = QPushButton("Деактивировать")
         self._deactivate_button.setProperty("danger", True)
         self._deactivate_button.clicked.connect(self._on_deactivate)
+        self._reactivate_button = QPushButton("Активировать")
+        self._reactivate_button.setProperty("cta", True)
+        self._reactivate_button.clicked.connect(self._on_reactivate)
 
         actions = QHBoxLayout()
         for button in (
@@ -94,6 +97,7 @@ class UsersWidget(QWidget):
             self._reject_button,
             self._role_button,
             self._deactivate_button,
+            self._reactivate_button,
         ):
             actions.addWidget(button)
         actions.addStretch()
@@ -180,6 +184,7 @@ class UsersWidget(QWidget):
         self._reject_button.setEnabled(is_pending)
         self._role_button.setEnabled(user is not None)
         self._deactivate_button.setEnabled(user is not None and user.is_active)
+        self._reactivate_button.setEnabled(user is not None and not user.is_active)
 
     def _on_approve(self) -> None:
         user = self._selected_user()
@@ -224,6 +229,20 @@ class UsersWidget(QWidget):
         if confirm != QMessageBox.StandardButton.Yes:
             return
         self._run(lambda: self._context.users_api.deactivate(user.id), "Не удалось деактивировать пользователя")
+
+    def _on_reactivate(self) -> None:
+        user = self._selected_user()
+        if user is None:
+            return
+        confirm = QMessageBox.question(
+            self,
+            "Активация пользователя",
+            f"Активировать пользователя {user.login}?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if confirm != QMessageBox.StandardButton.Yes:
+            return
+        self._run(lambda: self._context.users_api.reactivate(user.id), "Не удалось активировать пользователя")
 
     def _run(self, call: Callable[[], object], error_title: str) -> None:
         run_async(

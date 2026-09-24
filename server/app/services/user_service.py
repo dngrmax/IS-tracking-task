@@ -97,3 +97,11 @@ class UserService:
         await self._users.refresh(user)
         logger.info("Пользователь деактивирован: login=%s", user.login)
         return user
+
+    async def reactivate_user(self, user_id: int) -> User:
+        user = await self.get_user(user_id)
+        user.is_active = True
+        await self._users.commit()
+        await self._users.refresh(user)
+        logger.info("Пользователь активирован: login=%s", user.login)
+        return user

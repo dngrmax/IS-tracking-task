@@ -11,10 +11,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtWidgets import QDialog, QFormLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QFormLayout, QLabel, QVBoxLayout, QWidget
 
 from app.core.app_context import AppContext
 from app.models.dto import PeriodFilter, UserStatisticsDto
+from app.ui.statistics.status_bar_widget import TaskStatusBar
 from app.workers.network_worker import run_async
 
 
@@ -44,8 +45,7 @@ class UserStatisticsDialog(QDialog):
         self._in_progress_label = QLabel()
         self._completed_label = QLabel()
         self._overdue_label = QLabel()
-        self._completion_bar = QProgressBar()
-        self._completion_bar.setRange(0, 100)
+        self._status_bar = TaskStatusBar()
 
         form = QFormLayout()
         form.addRow("Email:", QLabel(initial.email))
@@ -55,7 +55,7 @@ class UserStatisticsDialog(QDialog):
         form.addRow("В работе:", self._in_progress_label)
         form.addRow("Выполнено:", self._completed_label)
         form.addRow("Просрочено:", self._overdue_label)
-        form.addRow("Выполнение:", self._completion_bar)
+        form.addRow("Прогресс:", self._status_bar)
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
@@ -80,5 +80,4 @@ class UserStatisticsDialog(QDialog):
         self._in_progress_label.setText(str(data.in_progress_tasks))
         self._completed_label.setText(str(data.completed_tasks))
         self._overdue_label.setText(str(data.overdue_tasks))
-        self._completion_bar.setValue(round(data.completion_rate))
-        self._completion_bar.setFormat(f"{data.completion_rate:.1f}%")
+        self._status_bar.set_counts(data.total_tasks, data.completed_tasks, data.overdue_tasks)

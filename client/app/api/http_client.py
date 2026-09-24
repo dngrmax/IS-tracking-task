@@ -82,6 +82,8 @@ def _extract_detail(response: requests.Response) -> str:
     if isinstance(detail, str):
         return detail
     if isinstance(detail, list):
-        messages = [str(item.get("msg", item)) for item in detail if isinstance(item, dict)]
+        messages = [
+            str(item.get("msg", item)) for item in detail if isinstance(item, dict)
+        ]
         return "; ".join(messages) if messages else str(detail)
     return str(detail)

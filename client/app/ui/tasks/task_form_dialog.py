@@ -1,10 +1,11 @@
 """Диалог создания/редактирования задачи.
 
 Показывает только то, что позволяет роль пользователя: WORKER видит все
-поля заблокированными, кроме статуса. Это исключительно удобство
-интерфейса (см. SERVER.md/CLIENT.md — "клиент может скрывать недоступные
-кнопки, но это не считается защитой") — реальная проверка прав всегда на
-сервере, и любая попытка обойти ограничение просто вернёт 403 от API.
+поля заблокированными, кроме статуса и описания своей задачи. Это
+исключительно удобство интерфейса (см. SERVER.md/CLIENT.md — "клиент может
+скрывать недоступные кнопки, но это не считается защитой") — реальная
+проверка прав всегда на сервере, и любая попытка обойти ограничение просто
+вернёт 403 от API.
 """
 
 from __future__ import annotations
@@ -39,6 +40,14 @@ from app.workers.network_worker import run_async
 
 _EDITOR_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
 
+# Рекомендуемый порядок смены статуса — чисто UX-подсказка: сервер теперь
+# разрешает любой переход, но клиент предупреждает, если выбранный переход
+# ему не соответствует (см. _confirm_status_transition).
+_RECOMMENDED_TRANSITIONS: dict[TaskStatusCode, frozenset[TaskStatusCode]] = {
+    TaskStatusCode.NEW: frozenset({TaskStatusCode.IN_PROGRESS}),
+    TaskStatusCode.IN_PROGRESS: frozenset({TaskStatusCode.DONE}),
+}
+
 
 class TaskFormDialog(QDialog):
     """Возвращает результат через `result_task`/`deleted_task_id` после exec()."""
@@ -50,6 +59,7 @@ class TaskFormDialog(QDialog):
         self._task = task
         self._is_create = task is None
         self._can_edit_fields = current_user.role.code in _EDITOR_ROLES
+        self._can_edit_description = self._can_edit_fields or not self._is_create
         self._can_delete = (not self._is_create) and self._can_edit_fields
 
         self.result_task: TaskDto | None = None
@@ -67,7 +77,7 @@ class TaskFormDialog(QDialog):
         self._title_edit.setEnabled(self._can_edit_fields)
 
         self._description_edit = QTextEdit(self._task.description or "" if self._task else "")
-        self._description_edit.setEnabled(self._can_edit_fields)
+        self._description_edit.setReadOnly(not self._can_edit_description)
         self._description_edit.setFixedHeight(90)
 
         self._assignee_combo = QComboBox()
@@ -227,11 +237,31 @@ class TaskFormDialog(QDialog):
         self._show_error(humanize_error(exc))
 
     def _on_save(self) -> None:
+        if not self._is_create and not self._confirm_status_transition():
+            return
         self._set_busy(True)
         if self._is_create:
             self._submit_create()
         else:
             self._submit_update()
+
+    def _confirm_status_transition(self) -> bool:
+        assert self._task is not None
+        new_status = combo_enum_data(self._status_combo, TaskStatusCode)
+        current_status = self._task.status.code
+        if new_status is None or new_status == current_status:
+            return True
+        recommended = _RECOMMENDED_TRANSITIONS.get(current_status)
+        if recommended is None or new_status in recommended:
+            return True
+        answer = QMessageBox.warning(
+            self,
+            "Нестандартный переход статуса",
+            f'Переход «{TASK_STATUS_LABELS[current_status]}» → «{TASK_STATUS_LABELS[new_status]}» '
+            "не соответствует рекомендуемому порядку выполнения задачи.\n\nВсё равно сохранить?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def _submit_create(self) -> None:
         title = self._title_edit.text().strip()
@@ -266,9 +296,10 @@ class TaskFormDialog(QDialog):
         assert status_code is not None  # в комбобоксе всегда выбран один из статусов
 
         kwargs: dict[str, object] = {"status_code": status_code}
+        if self._can_edit_description:
+            kwargs["description"] = self._description_edit.toPlainText().strip() or None
         if self._can_edit_fields:
             kwargs["title"] = self._title_edit.text().strip()
-            kwargs["description"] = self._description_edit.toPlainText().strip() or None
             assignee_id = self._assignee_combo.currentData()
             if assignee_id is not None:
                 kwargs["assignee_id"] = int(assignee_id)

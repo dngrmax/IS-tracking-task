@@ -21,13 +21,6 @@ from app.websocket.manager import ConnectionManager
 
 logger = get_logger(__name__)
 
-# Разрешённые переходы статуса, доступные сотруднику (WORKER) для своей задачи.
-# TEAM_LEAD и ADMIN не ограничены этим списком.
-WORKER_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
-    TaskStatusCode.NEW.value: {TaskStatusCode.IN_PROGRESS.value},
-    TaskStatusCode.IN_PROGRESS.value: {TaskStatusCode.DONE.value},
-}
-
 
 class TaskService:
     """Видимость и управление задачами тимлидом определяются через команды:
@@ -123,12 +116,15 @@ class TaskService:
         role_code = current_user.role.code
 
         if role_code == RoleCode.WORKER.value:
-            forbidden_fields = fields_set - {"status_code"}
+            forbidden_fields = fields_set - {"status_code", "description"}
             if forbidden_fields:
-                raise ForbiddenError("Сотрудник может изменять только статус своей задачи")
-            if data.status_code is None:
-                raise BadRequestError("Не указан новый статус")
-            await self._apply_worker_status_change(task, data.status_code)
+                raise ForbiddenError("Сотрудник может изменять только статус и описание своей задачи")
+            if "description" in fields_set:
+                task.description = data.description
+            if "status_code" in fields_set:
+                if data.status_code is None:
+                    raise BadRequestError("Не указан новый статус")
+                await self._set_status(task, data.status_code)
         else:
             await self._apply_manager_update(current_user, task, data, fields_set)
 
@@ -184,15 +180,6 @@ class TaskService:
         if task.creator_id == current_user.id:
             return True
         return await self._teams.is_user_managed_by(current_user.id, task.assignee_id)
-
-    async def _apply_worker_status_change(self, task: Task, new_status_code: TaskStatusCode) -> None:
-        current_code = task.status.code
-        allowed = WORKER_ALLOWED_TRANSITIONS.get(current_code, set())
-        if new_status_code.value not in allowed:
-            raise BadRequestError(
-                f"Недопустимый переход статуса: {current_code} -> {new_status_code.value}"
-            )
-        await self._set_status(task, new_status_code)
 
     async def _apply_manager_update(
         self, current_user: User, task: Task, data: TaskUpdate, fields_set: set[str]
@@ -251,6 +238,8 @@ class TaskService:
         return team.id
 
     async def _set_status(self, task: Task, status_code: TaskStatusCode) -> None:
+        if task.status.code == status_code.value:
+            return
         status = await self._statuses.get_by_code(status_code)
         if status is None:
             raise NotFoundError("Статус не найден")

@@ -155,11 +155,18 @@ async def test_worker_status_transition_workflow(client: AsyncClient, db: AsyncS
     await client.post("/auth/logout")
     await _login(client, worker.login)
 
-    invalid_jump = await client.patch(f"/tasks/{task_id}", json={"status_code": "DONE"})
-    assert invalid_jump.status_code == 400
+    non_standard_jump = await client.patch(f"/tasks/{task_id}", json={"status_code": "DONE"})
+    assert non_standard_jump.status_code == 200
+    assert non_standard_jump.json()["status"]["code"] == "DONE"
 
     forbidden_field = await client.patch(f"/tasks/{task_id}", json={"title": "Новое название"})
     assert forbidden_field.status_code == 403
+
+    allowed_description = await client.patch(
+        f"/tasks/{task_id}", json={"description": "Уточнение от исполнителя"}
+    )
+    assert allowed_description.status_code == 200
+    assert allowed_description.json()["description"] == "Уточнение от исполнителя"
 
     to_in_progress = await client.patch(
         f"/tasks/{task_id}", json={"status_code": "IN_PROGRESS"}

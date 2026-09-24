@@ -174,6 +174,8 @@ async def test_admin_gets_global_team_and_user_statistics(
     assert team_row["total_tasks"] == 1
     assert team_row["completed_tasks"] == 1
     assert team_row["completion_rate"] == 100.0
+    assert team_row["avg_completion_hours"] is not None
+    assert team_row["on_time_completion_rate"] is None  # у задачи не было due_date
 
     users_stats = await client.get("/statistics/admin/users")
     assert users_stats.status_code == 200
@@ -233,6 +235,66 @@ async def test_overdue_and_completion_rate_calculation(
     assert body["overdue_rate"] == pytest.approx(33.3)
     assert body["status_breakdown"]["NEW"] == 2
     assert body["status_breakdown"]["DONE"] == 1
+    assert body["cancelled_tasks"] == 0
+    assert body["avg_completion_hours"] is not None
+    assert body["avg_completion_hours"] >= 0
+    assert body["on_time_completion_rate"] is None  # у выполненной задачи не было due_date
+
+
+async def test_cancelled_and_on_time_completion_metrics(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    admin = await create_user(
+        db, login="admin_new_metrics", email="admin_new_metrics@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    team_lead = await create_user(
+        db, login="tl_new_metrics", email="tl_new_metrics@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    worker = await create_user(
+        db, login="worker_new_metrics", email="worker_new_metrics@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    team = await create_team(
+        db, name="New Metrics Team", team_lead_id=team_lead.id, member_ids=(worker.id,)
+    )
+
+    await _login(client, team_lead.login)
+    future_due = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    on_time_task = await client.post(
+        "/tasks",
+        json={"title": "В срок", "assignee_id": worker.id, "due_date": future_due},
+    )
+    cancelled_task = await client.post(
+        "/tasks", json={"title": "Отменённая", "assignee_id": worker.id}
+    )
+    assert on_time_task.status_code == 201 and cancelled_task.status_code == 201
+
+    await client.post("/auth/logout")
+    await _login(client, worker.login)
+    done_response = await client.patch(
+        f"/tasks/{on_time_task.json()['id']}", json={"status_code": "DONE"}
+    )
+    assert done_response.status_code == 200
+    cancel_response = await client.patch(
+        f"/tasks/{cancelled_task.json()['id']}", json={"status_code": "CANCELLED"}
+    )
+    assert cancel_response.status_code == 200
+
+    response = await client.get("/statistics/me")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cancelled_tasks"] == 1
+    assert body["on_time_completion_rate"] == pytest.approx(100.0)
+
+    await client.post("/auth/logout")
+    await _login(client, admin.login)
+    teams_stats = await client.get("/statistics/admin/teams")
+    assert teams_stats.status_code == 200
+    team_row = next(row for row in teams_stats.json() if row["team_id"] == team.id)
+    assert team_row["on_time_completion_rate"] == pytest.approx(100.0)
+    assert team_row["avg_completion_hours"] is not None
 
 
 async def test_period_filter_excludes_older_tasks(client: AsyncClient, db: AsyncSession) -> None:

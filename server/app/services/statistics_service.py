@@ -129,6 +129,8 @@ class StatisticsService:
                     overdue_tasks=summary.overdue_tasks,
                     completion_rate=summary.completion_rate,
                     overdue_rate=summary.overdue_rate,
+                    avg_completion_hours=summary.avg_completion_hours,
+                    on_time_completion_rate=summary.on_time_completion_rate,
                     status_breakdown=summary.status_breakdown,
                 )
             )
@@ -207,14 +209,27 @@ class StatisticsService:
         overdue = int(mapping.get("overdue") or 0)
         completed = status_breakdown[TaskStatusCode.DONE.value]
 
+        avg_completion_seconds = mapping.get("avg_completion_seconds")
+        avg_completion_hours = (
+            float(avg_completion_seconds) / 3600 if avg_completion_seconds is not None else None
+        )
+        due_with_deadline = int(mapping.get("due_with_deadline") or 0)
+        on_time_completed = int(mapping.get("on_time_completed") or 0)
+        on_time_completion_rate = (
+            self._rate(on_time_completed, due_with_deadline) if due_with_deadline > 0 else None
+        )
+
         return StatisticsSummary(
             total_tasks=total,
             new_tasks=status_breakdown[TaskStatusCode.NEW.value],
             in_progress_tasks=status_breakdown[TaskStatusCode.IN_PROGRESS.value],
             completed_tasks=completed,
             overdue_tasks=overdue,
+            cancelled_tasks=status_breakdown[TaskStatusCode.CANCELLED.value],
             completion_rate=self._rate(completed, total),
             overdue_rate=self._rate(overdue, total),
+            avg_completion_hours=avg_completion_hours,
+            on_time_completion_rate=on_time_completion_rate,
             status_breakdown=status_breakdown,
         )
 

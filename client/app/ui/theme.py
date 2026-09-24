@@ -67,6 +67,14 @@ QLabel[tone="success"] {{ color: {success}; }}
 QLabel[tone="warn"] {{ color: {warning}; }}
 QLabel[tone="ok"] {{ color: {success}; }}
 
+QFrame[tone="accent-fill"] {{ background-color: {accent}; border-radius: 4px; }}
+QFrame[tone="danger-fill"] {{ background-color: {danger}; border-radius: 4px; }}
+QFrame[tone="neutral-fill"] {{
+    background-color: {bg_surface_alt};
+    border: 1px solid {border};
+    border-radius: 4px;
+}}
+
 QLineEdit, QTextEdit, QComboBox, QDateTimeEdit {{
     background-color: {bg_surface};
     border: 1px solid {border};

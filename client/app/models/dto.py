@@ -200,21 +200,35 @@ class StatisticsSummaryDto:
     in_progress_tasks: int
     completed_tasks: int
     overdue_tasks: int
+    cancelled_tasks: int
     completion_rate: float
     overdue_rate: float
+    avg_completion_hours: float | None
+    on_time_completion_rate: float | None
     status_breakdown: dict[str, int]
 
     @staticmethod
     def from_dict(data: JsonObject) -> "StatisticsSummaryDto":
         breakdown = cast(dict[str, object], data["status_breakdown"])
+        avg_completion_hours = data.get("avg_completion_hours")
+        on_time_completion_rate = data.get("on_time_completion_rate")
         return StatisticsSummaryDto(
             total_tasks=int(data["total_tasks"]),
             new_tasks=int(data["new_tasks"]),
             in_progress_tasks=int(data["in_progress_tasks"]),
             completed_tasks=int(data["completed_tasks"]),
             overdue_tasks=int(data["overdue_tasks"]),
+            cancelled_tasks=int(cast(int, data["cancelled_tasks"])),
             completion_rate=float(cast(float, data["completion_rate"])),
             overdue_rate=float(cast(float, data["overdue_rate"])),
+            avg_completion_hours=(
+                float(cast(float, avg_completion_hours)) if avg_completion_hours is not None else None
+            ),
+            on_time_completion_rate=(
+                float(cast(float, on_time_completion_rate))
+                if on_time_completion_rate is not None
+                else None
+            ),
             status_breakdown={code: int(cast(int, count)) for code, count in breakdown.items()},
         )
 
@@ -260,11 +274,15 @@ class TeamStatisticsDto:
     overdue_tasks: int
     completion_rate: float
     overdue_rate: float
+    avg_completion_hours: float | None
+    on_time_completion_rate: float | None
     status_breakdown: dict[str, int]
 
     @staticmethod
     def from_dict(data: JsonObject) -> "TeamStatisticsDto":
         breakdown = cast(dict[str, object], data["status_breakdown"])
+        avg_completion_hours = data.get("avg_completion_hours")
+        on_time_completion_rate = data.get("on_time_completion_rate")
         return TeamStatisticsDto(
             team_id=int(data["team_id"]),
             team_name=str(data["team_name"]),
@@ -275,5 +293,13 @@ class TeamStatisticsDto:
             overdue_tasks=int(data["overdue_tasks"]),
             completion_rate=float(cast(float, data["completion_rate"])),
             overdue_rate=float(cast(float, data["overdue_rate"])),
+            avg_completion_hours=(
+                float(cast(float, avg_completion_hours)) if avg_completion_hours is not None else None
+            ),
+            on_time_completion_rate=(
+                float(cast(float, on_time_completion_rate))
+                if on_time_completion_rate is not None
+                else None
+            ),
             status_breakdown={code: int(cast(int, count)) for code, count in breakdown.items()},
         )

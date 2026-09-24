@@ -127,6 +127,23 @@ due_date IS NOT NULL AND due_date < now() AND status.is_final = false
 `overdue/total*100`, округлённые до одного знака; при `total == 0` обе равны `0.0` (без деления на
 ноль).
 
+`StatisticsSummary` дополнительно содержит:
+- `cancelled_tasks` — то же значение, что и `status_breakdown["CANCELLED"]`, вынесенное отдельным
+  полем для карточки в UI.
+- `avg_completion_hours` — среднее время от `created_at` до `completed_at` по задачам DONE в
+  выборке (`AVG(EXTRACT(EPOCH FROM completed_at - created_at))`, в часах); `None`, если в выборке
+  нет ни одной задачи DONE.
+- `on_time_completion_rate` — доля задач DONE, у которых был указан `due_date` и
+  `completed_at <= due_date`, от числа DONE-задач с `due_date` (не от `total`, в отличие от
+  `completion_rate`); `None`, если ни у одной DONE-задачи не было `due_date`.
+
+`TeamStatistics` (`/statistics/admin/teams`) несёт те же `avg_completion_hours` и
+`on_time_completion_rate`, посчитанные для задач команды (те же формулы, что и в
+`StatisticsSummary`) — используются в столбцах "Среднее время выполнения"/"Выполнено в срок"
+таблицы команд у ADMIN. `cancelled_tasks` в `TeamStatistics` не добавлен — для команд достаточно
+`status_breakdown["CANCELLED"]`, отдельная карточка не нужна (в таблице, в отличие от карточек
+сводки, лишний столбец только мешает).
+
 - **Своя статистика** (`/statistics/me`) — `assignee_ids=[current_user.id]`, без группировки.
 - **Статистика команды** (`/statistics/team`) — `assignee_ids` = участники команд, которыми
   руководит текущий тимлид (`TeamRepository.list_member_user_ids_for_lead`), плюс сам тимлид — та
@@ -170,7 +187,10 @@ due_date IS NOT NULL AND due_date < now() AND status.is_final = false
 
 `client/app/ui/statistics/`:
 - `cards_widget.py` — `StatisticsCardsWidget`: карточки (всего/новые/в работе/выполнено/
-  просрочено) + прогресс-бар выполнения; переиспользуется во всех трёх ролевых виджетах.
+  просрочено/отменено) + сегментированный статус-бар (`status_bar_widget.py::TaskStatusBar` —
+  синий сегмент — доля выполненных, красный — доля просроченных, серый — остальное, 100% ширины
+  = все задачи выборки) + текстовые метрики (среднее время выполнения, % выполненных в срок);
+  переиспользуется во всех трёх ролевых виджетах.
 - `worker_statistics_widget.py` — WORKER: фильтр периода + карточки (`/statistics/me`).
 - `team_lead_statistics_widget.py` — TEAM_LEAD: карточки команды (`/statistics/team`) + таблица
   участников (`/statistics/team/users`); двойной клик — `UserStatisticsDialog`.

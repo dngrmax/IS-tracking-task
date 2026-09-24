@@ -28,7 +28,16 @@ from app.ui.statistics.user_statistics_dialog import UserStatisticsDialog
 from app.utils.errors import humanize_error
 from app.workers.network_worker import run_async
 
-_TEAM_COLUMNS = ["Команда", "Всего", "Выполнено", "В работе", "Просрочено", "Выполнение"]
+_TEAM_COLUMNS = [
+    "Команда",
+    "Всего",
+    "Выполнено",
+    "В работе",
+    "Просрочено",
+    "Выполнение",
+    "Среднее время выполнения",
+    "Выполнено в срок",
+]
 _USER_COLUMNS = ["Пользователь", "Команда", "Всего", "Выполнено", "В работе", "Просрочено", "Выполнение"]
 _TEAM_ROLE = Qt.ItemDataRole.UserRole
 _USER_ROLE = Qt.ItemDataRole.UserRole
@@ -134,6 +143,12 @@ class AdminStatisticsWidget(QWidget):
                 str(team.in_progress_tasks),
                 str(team.overdue_tasks),
                 f"{team.completion_rate:.1f}%",
+                f"{team.avg_completion_hours:.1f} ч" if team.avg_completion_hours is not None else "—",
+                (
+                    f"{team.on_time_completion_rate:.1f}%"
+                    if team.on_time_completion_rate is not None
+                    else "—"
+                ),
             ]
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)

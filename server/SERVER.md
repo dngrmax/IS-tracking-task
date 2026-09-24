@@ -98,10 +98,11 @@ SQLAlchemy (AsyncSession) → PostgreSQL
    `task_service.update_task(current_user, task_id, data)` — и больше ничего не делает.
 2. **Service** (`TaskService.update_task` в `app/services/task_service.py`) получает задачу через
    репозиторий, проверяет право доступа (`_can_view`), затем, так как роль пользователя —
-   WORKER, разрешает менять только `status_code`, проверяет, что переход
-   (например `NEW → IN_PROGRESS`) входит в `WORKER_ALLOWED_TRANSITIONS`, применяет новый статус,
-   при финальном статусе проставляет `completed_at`, коммитит изменения через репозиторий и
-   рассылает событие `task.status_changed` через `ConnectionManager`.
+   WORKER, разрешает менять только `status_code` и `description`, применяет новый статус
+   (переход в любой статус разрешён — порядок NEW → IN_PROGRESS → DONE лишь рекомендуемый,
+   контролируется предупреждением на клиенте, а не сервером), при финальном статусе
+   проставляет `completed_at`, коммитит изменения через репозиторий и рассылает событие
+   `task.status_changed` через `ConnectionManager`.
 3. **Repository** (`TaskRepository` в `app/repositories/task_repository.py`) выполняет только
    `select(Task)...` с `joinedload` создателя/исполнителя/статуса, `session.commit()`,
    `session.refresh()` — никаких проверок прав или бизнес-условий.
@@ -358,7 +359,9 @@ HTTP request (например, POST /tasks)
   Update (`PATCH` — роль/активность, `POST /approve`/`POST /reject` — решение по
   регистрации), Delete (`DELETE` — деактивация: задачи, созданные/назначенные пользователю,
   должны сохранять историю, поэтому это мягкое удаление через `is_active=False`, а не
-  физическое удаление строки). Create для пользователя выполняется через обычную регистрацию
+  физическое удаление строки). Деактивация обратима — `POST /{id}/reactivate` возвращает
+  `is_active=True` тем же способом, что и `PATCH .../is_active`, но как отдельное явное
+  действие (симметрично `DELETE`). Create для пользователя выполняется через обычную регистрацию
   (`POST /auth/register`) — отдельного admin-эндпоинта создания пользователя с обходом
   регистрации нет, так как это противоречило бы требованию "система регистрации не должна
   обходить обычные правила безопасности".
@@ -461,6 +464,7 @@ pytest
 | `POST /users/{id}/approve`    | ADMIN                      | подтвердить регистрацию                         |
 | `POST /users/{id}/reject`     | ADMIN                      | отклонить регистрацию                           |
 | `DELETE /users/{id}`          | ADMIN                      | деактивировать пользователя                     |
+| `POST /users/{id}/reactivate` | ADMIN                      | активировать ранее деактивированного пользователя |
 | `POST /teams`                 | ADMIN                      | создать команду (название + team_lead_id)       |
 | `GET /teams`                  | ADMIN, TEAM_LEAD            | список команд (ADMIN — все, TEAM_LEAD — только свои) |
 | `GET /teams/{id}`             | ADMIN, TEAM_LEAD (свою)     | карточка команды с участниками                   |

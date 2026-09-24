@@ -34,7 +34,10 @@ class StatisticsRepository:
         С group_by=Task.assignee_id — одна строка на пользователя, у которого
         в выборке есть хотя бы одна задача (пользователей без задач вызывающий
         код дозаполняет нулями). Столбцы строки: `total`, `status_<CODE>` для
-        каждого значения TaskStatusCode, `overdue`.
+        каждого значения TaskStatusCode, `overdue`, `avg_completion_seconds`
+        (среднее время DONE-задач от создания до завершения, None при их
+        отсутствии), `on_time_completed` и `due_with_deadline` (для расчёта
+        доли завершённых в срок — среди DONE-задач с указанным due_date).
         """
         columns: list[Any] = [func.count(Task.id).label("total")]
         for code in TaskStatusCode:
@@ -55,6 +58,46 @@ class StatisticsRepository:
                     else_=0,
                 )
             ).label("overdue")
+        )
+        columns.append(
+            func.avg(
+                case(
+                    (
+                        TaskStatus.code == TaskStatusCode.DONE.value,
+                        func.extract("epoch", Task.completed_at - Task.created_at),
+                    ),
+                    else_=None,
+                )
+            ).label("avg_completion_seconds")
+        )
+        columns.append(
+            func.sum(
+                case(
+                    (
+                        and_(
+                            TaskStatus.code == TaskStatusCode.DONE.value,
+                            Task.due_date.is_not(None),
+                            Task.completed_at <= Task.due_date,
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("on_time_completed")
+        )
+        columns.append(
+            func.sum(
+                case(
+                    (
+                        and_(
+                            TaskStatus.code == TaskStatusCode.DONE.value,
+                            Task.due_date.is_not(None),
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("due_with_deadline")
         )
 
         select_columns: list[Any] = ([group_by] if group_by is not None else []) + columns

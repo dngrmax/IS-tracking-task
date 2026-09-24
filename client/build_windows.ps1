@@ -1,4 +1,4 @@
-# Сборка Windows .exe через PyInstaller.
+﻿# Сборка Windows .exe через PyInstaller.    
 #
 # Запускать на Windows из корня client/ (там же, где pyproject.toml):
 #   powershell -ExecutionPolicy Bypass -File .\build_windows.ps1
