@@ -137,12 +137,14 @@ due_date IS NOT NULL AND due_date < now() AND status.is_final = false
   `completed_at <= due_date`, от числа DONE-задач с `due_date` (не от `total`, в отличие от
   `completion_rate`); `None`, если ни у одной DONE-задачи не было `due_date`.
 
-`TeamStatistics` (`/statistics/admin/teams`) несёт те же `avg_completion_hours` и
-`on_time_completion_rate`, посчитанные для задач команды (те же формулы, что и в
-`StatisticsSummary`) — используются в столбцах "Среднее время выполнения"/"Выполнено в срок"
-таблицы команд у ADMIN. `cancelled_tasks` в `TeamStatistics` не добавлен — для команд достаточно
-`status_breakdown["CANCELLED"]`, отдельная карточка не нужна (в таблице, в отличие от карточек
-сводки, лишний столбец только мешает).
+`TeamStatistics` (`/statistics/admin/teams`) и `UserStatistics`
+(`/statistics/team/users`, `/statistics/admin/users`, `/statistics/admin/users/{id}`) несут те же
+`avg_completion_hours` и `on_time_completion_rate`, посчитанные для задач команды/пользователя
+(те же формулы, что и в `StatisticsSummary`) — используются в столбцах "Среднее время
+выполнения"/"Выполнено в срок" соответствующих таблиц и в диалоге `UserStatisticsDialog`.
+`cancelled_tasks` в `TeamStatistics`/`UserStatistics` не добавлен — для команд и пользователей
+достаточно `status_breakdown["CANCELLED"]` там, где он есть, отдельная карточка не нужна (в
+таблице, в отличие от карточек сводки, лишний столбец только мешает).
 
 - **Своя статистика** (`/statistics/me`) — `assignee_ids=[current_user.id]`, без группировки.
 - **Статистика команды** (`/statistics/team`) — `assignee_ids` = участники команд, которыми
@@ -192,6 +194,12 @@ due_date IS NOT NULL AND due_date < now() AND status.is_final = false
   = все задачи выборки) + текстовые метрики (среднее время выполнения, % выполненных в срок);
   переиспользуется во всех трёх ролевых виджетах.
 - `worker_statistics_widget.py` — WORKER: фильтр периода + карточки (`/statistics/me`).
+- Список команд пользователя (там, где он показывается — столбец "Команды" таблицы ADMIN и
+  строка "Команды" в `user_statistics_dialog.py`) рендерится построчно, а не через
+  `", ".join(...)` в одну строку: у пользователя может быть много команд, и длинная строка
+  растягивала бы столбец таблицы/диалог по ширине. Столбец "Команды" — фиксированной ширины
+  (`QHeaderView.ResizeMode.Interactive`, а не `ResizeToContents`), с `setWordWrap(True)` и
+  `resizeRowsToContents()` после заполнения строк.
 - `team_lead_statistics_widget.py` — TEAM_LEAD: карточки команды (`/statistics/team`) + таблица
   участников (`/statistics/team/users`); двойной клик — `UserStatisticsDialog`.
 - `admin_statistics_widget.py` — ADMIN: вложенные вкладки "Общая"/"Команды"/"Пользователи"

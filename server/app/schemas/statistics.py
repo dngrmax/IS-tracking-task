@@ -41,6 +41,8 @@ class UserStatistics(BaseModel):
     completed_tasks: int
     overdue_tasks: int
     completion_rate: float
+    avg_completion_hours: float | None
+    on_time_completion_rate: float | None
 
 
 class TeamStatistics(BaseModel):

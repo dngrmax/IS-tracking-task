@@ -248,6 +248,8 @@ class StatisticsService:
             completed_tasks=summary.completed_tasks,
             overdue_tasks=summary.overdue_tasks,
             completion_rate=summary.completion_rate,
+            avg_completion_hours=summary.avg_completion_hours,
+            on_time_completion_rate=summary.on_time_completion_rate,
         )
 
     def _teams_by_user(self, teams: Sequence[Any]) -> dict[int, list[str]]:

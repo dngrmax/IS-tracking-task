@@ -38,7 +38,19 @@ _TEAM_COLUMNS = [
     "Среднее время выполнения",
     "Выполнено в срок",
 ]
-_USER_COLUMNS = ["Пользователь", "Команда", "Всего", "Выполнено", "В работе", "Просрочено", "Выполнение"]
+_USER_COLUMNS = [
+    "Пользователь",
+    "Команды",
+    "Всего",
+    "Выполнено",
+    "В работе",
+    "Просрочено",
+    "Выполнение",
+    "Среднее время выполнения",
+    "Выполнено в срок",
+]
+_USER_TEAMS_COLUMN = 1
+_USER_TEAMS_COLUMN_WIDTH = 160
 _TEAM_ROLE = Qt.ItemDataRole.UserRole
 _USER_ROLE = Qt.ItemDataRole.UserRole
 
@@ -79,9 +91,16 @@ class AdminStatisticsWidget(QWidget):
         self._users_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._users_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._users_table.verticalHeader().setVisible(False)
+        self._users_table.setWordWrap(True)
         users_header = self._users_table.horizontalHeader()
         users_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         users_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # "Команды" — фиксированная ширина, а не ResizeToContents: у пользователя может
+        # быть много команд, и одна длинная строка растягивала бы весь столбец, "разъезжаясь"
+        # с остальными данными. Список команд рендерится построчно (см. _render_user_rows) и
+        # переносится внутри фиксированной ширины, а не расширяет столбец.
+        users_header.setSectionResizeMode(_USER_TEAMS_COLUMN, QHeaderView.ResizeMode.Interactive)
+        self._users_table.setColumnWidth(_USER_TEAMS_COLUMN, _USER_TEAMS_COLUMN_WIDTH)
         self._users_table.doubleClicked.connect(lambda _index: self._open_selected_user())
 
         tabs = QTabWidget()
@@ -163,18 +182,25 @@ class AdminStatisticsWidget(QWidget):
             self._users_table.insertRow(row)
             values = [
                 user.login,
-                ", ".join(user.teams) if user.teams else "—",
+                "\n".join(user.teams) if user.teams else "—",
                 str(user.total_tasks),
                 str(user.completed_tasks),
                 str(user.in_progress_tasks),
                 str(user.overdue_tasks),
                 f"{user.completion_rate:.1f}%",
+                f"{user.avg_completion_hours:.1f} ч" if user.avg_completion_hours is not None else "—",
+                (
+                    f"{user.on_time_completion_rate:.1f}%"
+                    if user.on_time_completion_rate is not None
+                    else "—"
+                ),
             ]
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if column == 0:
                     item.setData(_USER_ROLE, user.user_id)
                 self._users_table.setItem(row, column, item)
+        self._users_table.resizeRowsToContents()
 
     def _open_selected_user(self) -> None:
         row = self._users_table.currentRow()

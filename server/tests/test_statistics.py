@@ -183,10 +183,13 @@ async def test_admin_gets_global_team_and_user_statistics(
     assert worker_row["total_tasks"] == 1
     assert worker_row["completed_tasks"] == 1
     assert team.name in worker_row["teams"]
+    assert worker_row["avg_completion_hours"] is not None
+    assert worker_row["on_time_completion_rate"] is None  # у задачи не было due_date
 
     single_user_stats = await client.get(f"/statistics/admin/users/{worker.id}")
     assert single_user_stats.status_code == 200
     assert single_user_stats.json()["total_tasks"] == 1
+    assert single_user_stats.json()["avg_completion_hours"] is not None
 
 
 async def test_overdue_and_completion_rate_calculation(
@@ -295,6 +298,12 @@ async def test_cancelled_and_on_time_completion_metrics(
     team_row = next(row for row in teams_stats.json() if row["team_id"] == team.id)
     assert team_row["on_time_completion_rate"] == pytest.approx(100.0)
     assert team_row["avg_completion_hours"] is not None
+
+    users_stats = await client.get("/statistics/admin/users")
+    assert users_stats.status_code == 200
+    worker_row = next(row for row in users_stats.json() if row["user_id"] == worker.id)
+    assert worker_row["on_time_completion_rate"] == pytest.approx(100.0)
+    assert worker_row["avg_completion_hours"] is not None
 
 
 async def test_period_filter_excludes_older_tasks(client: AsyncClient, db: AsyncSession) -> None:

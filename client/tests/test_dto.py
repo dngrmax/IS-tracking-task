@@ -115,6 +115,8 @@ USER_STATISTICS_JSON = {
     "completed_tasks": 2,
     "overdue_tasks": 0,
     "completion_rate": 40.0,
+    "avg_completion_hours": 8.5,
+    "on_time_completion_rate": 100.0,
 }
 
 TEAM_STATISTICS_JSON = {
@@ -158,6 +160,8 @@ def test_user_statistics_dto_parses_teams_list() -> None:
     assert stats.login == "worker1"
     assert stats.teams == ["Backend team"]
     assert stats.completion_rate == 40.0
+    assert stats.avg_completion_hours == 8.5
+    assert stats.on_time_completion_rate == 100.0
 
 
 def test_team_statistics_dto_parses_status_breakdown() -> None:

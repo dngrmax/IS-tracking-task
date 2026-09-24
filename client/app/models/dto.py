@@ -245,10 +245,14 @@ class UserStatisticsDto:
     completed_tasks: int
     overdue_tasks: int
     completion_rate: float
+    avg_completion_hours: float | None
+    on_time_completion_rate: float | None
 
     @staticmethod
     def from_dict(data: JsonObject) -> "UserStatisticsDto":
         teams = cast(list[object], data["teams"])
+        avg_completion_hours = data.get("avg_completion_hours")
+        on_time_completion_rate = data.get("on_time_completion_rate")
         return UserStatisticsDto(
             user_id=int(data["user_id"]),
             login=str(data["login"]),
@@ -260,6 +264,14 @@ class UserStatisticsDto:
             completed_tasks=int(data["completed_tasks"]),
             overdue_tasks=int(data["overdue_tasks"]),
             completion_rate=float(cast(float, data["completion_rate"])),
+            avg_completion_hours=(
+                float(cast(float, avg_completion_hours)) if avg_completion_hours is not None else None
+            ),
+            on_time_completion_rate=(
+                float(cast(float, on_time_completion_rate))
+                if on_time_completion_rate is not None
+                else None
+            ),
         )
 
 
