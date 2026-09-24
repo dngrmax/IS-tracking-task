@@ -47,7 +47,8 @@ server/
 │   ├── endpoints/                  # HTTP-роутеры: auth, users, teams, tasks, statistics
 │   ├── websocket/                  # ConnectionManager + /ws эндпоинт
 │   └── seed/
-│       └── seed_admin.py           # идемпотентный seed первоначального администратора
+│       ├── seed_admin.py           # идемпотентный seed первоначального администратора
+│       └── seed_demo_data.py       # большой сид тестовых данных для статистики, включая граничные случаи
 ├── alembic/                        # миграции схемы БД
 │   ├── env.py
 │   └── versions/0001_initial.py, 0002_teams.py
@@ -431,6 +432,7 @@ pip install -e ".[dev]"
 docker compose up -d postgres   # поднять PostgreSQL
 alembic upgrade head            # применить миграции (создаст таблицы + справочники ролей/статусов)
 python -m app.seed.seed_admin   # создать первоначального администратора (идемпотентно)
+python -m app.seed.seed_demo_data   # засеять тестовые данные для статистики (опционально, идемпотентно)
 
 uvicorn app.main:app --reload   # запустить backend, http://localhost:8000
 ```
