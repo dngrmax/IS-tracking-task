@@ -61,11 +61,8 @@ class StatisticsCardsWidget(QWidget):
             cards_row.addWidget(card)
 
         self._status_bar = TaskStatusBar()
-        self._completion_label = QLabel("Процент выполнения: —")
-        self._completion_label.setStyleSheet("font-size: 14px; font-weight: 600;")
-
-        self._overdue_label = QLabel("Процент просроченных: —")
-        self._overdue_label.setStyleSheet("font-size: 14px; font-weight: 600;")
+        self._ratio_label = QLabel("Соотношение выполненных и просроченных задач")
+        self._ratio_label.setStyleSheet("font-size: 14px; font-weight: 600;")
 
         self._avg_completion_label = QLabel("Среднее время выполнения: —")
         self._avg_completion_label.setStyleSheet("font-size: 14px; font-weight: 600;")
@@ -77,8 +74,7 @@ class StatisticsCardsWidget(QWidget):
         layout.setSpacing(14)
         layout.addLayout(cards_row)
         layout.addSpacing(10)
-        layout.addWidget(self._completion_label)
-        layout.addWidget(self._overdue_label)
+        layout.addWidget(self._ratio_label)
         layout.addWidget(self._status_bar)
         layout.addSpacing(6)
         layout.addWidget(self._avg_completion_label)
@@ -94,8 +90,6 @@ class StatisticsCardsWidget(QWidget):
         self._cards["cancelled_tasks"].set_value(summary.cancelled_tasks)
 
         self._status_bar.set_counts(summary.total_tasks, summary.completed_tasks, summary.overdue_tasks)
-        self._completion_label.setText(f"Процент выполнения: {summary.completion_rate:.1f}%")
-        self._overdue_label.setText(f"Процент просроченных: {summary.overdue_rate:.1f}%")
         self._avg_completion_label.setText(
             f"Среднее время выполнения: {summary.avg_completion_hours:.1f} ч"
             if summary.avg_completion_hours is not None
@@ -111,7 +105,5 @@ class StatisticsCardsWidget(QWidget):
         for card in self._cards.values():
             card.clear()
         self._status_bar.set_counts(0, 0, 0)
-        self._completion_label.setText("Процент выполнения: —")
-        self._overdue_label.setText("Процент просроченных: —")
         self._avg_completion_label.setText("Среднее время выполнения: —")
         self._on_time_label.setText("Выполнено в срок: —")
