@@ -72,7 +72,7 @@ class UserService:
         await self._ws.send_to_user(user.id, event.model_dump(mode="json"))
         return user
 
-    async def update_user(self, user_id: int, data: UserUpdateByAdmin) -> User:
+    async def update_user(self, user_id: int, data: UserUpdateByAdmin, current_user_id: int) -> User:
         user = await self.get_user(user_id)
         fields_set = data.model_fields_set
 
@@ -83,6 +83,8 @@ class UserService:
             user.role_id = role.id
 
         if "is_active" in fields_set and data.is_active is not None:
+            if data.is_active is False and user_id == current_user_id:
+                raise BadRequestError("Нельзя деактивировать самого себя")
             user.is_active = data.is_active
 
         await self._users.commit()
@@ -90,7 +92,10 @@ class UserService:
         logger.info("Пользователь обновлён администратором: login=%s", user.login)
         return user
 
-    async def deactivate_user(self, user_id: int) -> User:
+    async def deactivate_user(self, user_id: int, current_user_id: int) -> User:
+        if user_id == current_user_id:
+            raise BadRequestError("Нельзя деактивировать самого себя")
+
         user = await self.get_user(user_id)
         user.is_active = False
         await self._users.commit()

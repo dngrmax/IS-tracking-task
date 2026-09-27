@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from app.core.dependencies import get_user_service, require_roles
+from app.core.dependencies import get_current_user, get_user_service, require_roles
 from app.models.enums import RoleCode
 from app.models.user import User, UserStatus
 from app.schemas.user import UserRead, UserUpdateByAdmin
@@ -39,8 +39,9 @@ async def update_user(
     user_id: int,
     data: UserUpdateByAdmin,
     user_service: UserService = Depends(get_user_service),
+    current_user: User = Depends(get_current_user),
 ) -> User:
-    return await user_service.update_user(user_id, data)
+    return await user_service.update_user(user_id, data, current_user.id)
 
 
 @router.post("/{user_id}/approve", response_model=UserRead, dependencies=[Depends(admin_only)])
@@ -63,8 +64,9 @@ async def reject_user(
 async def deactivate_user(
     user_id: int,
     user_service: UserService = Depends(get_user_service),
+    current_user: User = Depends(get_current_user),
 ) -> User:
-    return await user_service.deactivate_user(user_id)
+    return await user_service.deactivate_user(user_id, current_user.id)
 
 
 @router.post("/{user_id}/reactivate", response_model=UserRead, dependencies=[Depends(admin_only)])
