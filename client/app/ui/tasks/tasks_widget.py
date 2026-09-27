@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -25,13 +27,16 @@ from app.models.dto import RoleCode, TaskDto, TaskStatusCode, UserDto
 from app.ui.tasks.task_form_dialog import TaskFormDialog
 from app.utils.errors import humanize_error
 from app.utils.labels import TASK_STATUS_LABELS
-from app.utils.qt_helpers import combo_enum_data
+from app.utils.qt_helpers import SortableTableItem, combo_enum_data, sorting_paused
 from app.websocket.events import TaskEvent
 from app.workers.network_worker import run_async
 
 _COLUMNS = ["ID", "Название", "Исполнитель", "Статус", "Команда", "Срок"]
 _TASK_ID_ROLE = Qt.ItemDataRole.UserRole
 _CAN_MANAGE_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
+# Задачи без срока сортируются последними — сравнивать sort_key нужно всегда
+# одним типом (datetime), а не подменять его на None у части строк.
+_NO_DUE_DATE_SORT_KEY = datetime.max.replace(tzinfo=timezone.utc)
 
 
 class TasksWidget(QWidget):
@@ -83,6 +88,7 @@ class TasksWidget(QWidget):
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._table.setSortingEnabled(True)
         self._table.doubleClicked.connect(lambda _index: self._open_selected())
 
         layout = QVBoxLayout(self)
@@ -126,9 +132,10 @@ class TasksWidget(QWidget):
         QMessageBox.warning(self, "Не удалось загрузить задачи", humanize_error(exc))
 
     def _render_rows(self, tasks: list[TaskDto]) -> None:
-        self._table.setRowCount(0)
-        for task in tasks:
-            self._append_row(task)
+        with sorting_paused(self._table):
+            self._table.setRowCount(0)
+            for task in tasks:
+                self._append_row(task)
 
     def _append_row(self, task: TaskDto) -> None:
         row = self._table.rowCount()
@@ -136,20 +143,20 @@ class TasksWidget(QWidget):
         self._set_row(row, task)
 
     def _set_row(self, row: int, task: TaskDto) -> None:
-        due = task.due_date.astimezone().strftime("%d.%m.%Y %H:%M") if task.due_date else "—"
+        due_text = task.due_date.astimezone().strftime("%d.%m.%Y %H:%M") if task.due_date else "—"
+        due_sort_key = task.due_date if task.due_date is not None else _NO_DUE_DATE_SORT_KEY
 
+        id_item = SortableTableItem(str(task.id), task.id)
+        id_item.setData(_TASK_ID_ROLE, task.id)
         values = [
-            str(task.id),
-            task.title,
-            task.assignee.login,
-            task.status.name,
-            task.team.name if task.team else "—",
-            due,
+            id_item,
+            QTableWidgetItem(task.title),
+            QTableWidgetItem(task.assignee.login),
+            QTableWidgetItem(task.status.name),
+            QTableWidgetItem(task.team.name if task.team else "—"),
+            SortableTableItem(due_text, due_sort_key),
         ]
-        for column, value in enumerate(values):
-            item = QTableWidgetItem(value)
-            if column == 0:
-                item.setData(_TASK_ID_ROLE, task.id)
+        for column, item in enumerate(values):
             self._table.setItem(row, column, item)
 
     def _find_row(self, task_id: int) -> int | None:
@@ -168,15 +175,16 @@ class TasksWidget(QWidget):
 
     def upsert_task(self, task: TaskDto) -> None:
         self._tasks[task.id] = task
-        row = self._find_row(task.id)
-        if not self._matches_filter(task):
+        with sorting_paused(self._table):
+            row = self._find_row(task.id)
+            if not self._matches_filter(task):
+                if row is not None:
+                    self._table.removeRow(row)
+                return
             if row is not None:
-                self._table.removeRow(row)
-            return
-        if row is not None:
-            self._set_row(row, task)
-        else:
-            self._append_row(task)
+                self._set_row(row, task)
+            else:
+                self._append_row(task)
 
     def remove_task(self, task_id: int) -> None:
         self._tasks.pop(task_id, None)

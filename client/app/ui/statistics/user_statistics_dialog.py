@@ -87,7 +87,7 @@ class UserStatisticsDialog(QDialog):
         self._in_progress_label.setText(str(data.in_progress_tasks))
         self._completed_label.setText(str(data.completed_tasks))
         self._overdue_label.setText(str(data.overdue_tasks))
-        self._status_bar.set_counts(data.total_tasks, data.completed_tasks, data.overdue_tasks)
+        self._status_bar.set_counts(data.completed_tasks, data.overdue_tasks)
         self._avg_completion_label.setText(
             f"{data.avg_completion_hours:.1f} ч" if data.avg_completion_hours is not None else "—"
         )

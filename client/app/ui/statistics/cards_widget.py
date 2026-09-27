@@ -89,7 +89,7 @@ class StatisticsCardsWidget(QWidget):
         self._cards["overdue_tasks"].set_value(summary.overdue_tasks)
         self._cards["cancelled_tasks"].set_value(summary.cancelled_tasks)
 
-        self._status_bar.set_counts(summary.total_tasks, summary.completed_tasks, summary.overdue_tasks)
+        self._status_bar.set_counts(summary.completed_tasks, summary.overdue_tasks)
         self._avg_completion_label.setText(
             f"Среднее время выполнения: {summary.avg_completion_hours:.1f} ч"
             if summary.avg_completion_hours is not None
@@ -104,6 +104,6 @@ class StatisticsCardsWidget(QWidget):
     def clear(self) -> None:
         for card in self._cards.values():
             card.clear()
-        self._status_bar.set_counts(0, 0, 0)
+        self._status_bar.set_counts(0, 0)
         self._avg_completion_label.setText("Среднее время выполнения: —")
         self._on_time_label.setText("Выполнено в срок: —")

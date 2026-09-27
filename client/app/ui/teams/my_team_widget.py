@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from app.core.app_context import AppContext
 from app.models.dto import RoleCode, TeamDto, UserDto
 from app.utils.errors import humanize_error
+from app.utils.qt_helpers import SortableTableItem, sorting_paused
 from app.workers.network_worker import run_async
 
 _TEAM_COLUMNS = ["ID", "Название", "Тимлид"]
@@ -59,6 +60,7 @@ class MyTeamWidget(QWidget):
         teams_header = self._teams_table.horizontalHeader()
         teams_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         teams_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._teams_table.setSortingEnabled(True)
         self._teams_table.itemSelectionChanged.connect(self._on_team_selected)
 
         left = QVBoxLayout()
@@ -76,6 +78,7 @@ class MyTeamWidget(QWidget):
         members_header = self._members_table.horizontalHeader()
         members_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         members_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._members_table.setSortingEnabled(True)
 
         right = QVBoxLayout()
         right.addWidget(self._members_label)
@@ -103,18 +106,22 @@ class MyTeamWidget(QWidget):
         QMessageBox.warning(self, "Не удалось загрузить команды", humanize_error(exc))
 
     def _render_team_rows(self, teams: list[TeamDto]) -> None:
-        self._teams_table.setRowCount(0)
-        for team in teams:
-            row = self._teams_table.rowCount()
-            self._teams_table.insertRow(row)
-            self._set_team_row(row, team)
+        with sorting_paused(self._teams_table):
+            self._teams_table.setRowCount(0)
+            for team in teams:
+                row = self._teams_table.rowCount()
+                self._teams_table.insertRow(row)
+                self._set_team_row(row, team)
 
     def _set_team_row(self, row: int, team: TeamDto) -> None:
-        values = [str(team.id), team.name, f"{team.team_lead.login} ({team.team_lead.email})"]
-        for column, value in enumerate(values):
-            item = QTableWidgetItem(value)
-            if column == 0:
-                item.setData(_TEAM_ID_ROLE, team.id)
+        id_item = SortableTableItem(str(team.id), team.id)
+        id_item.setData(_TEAM_ID_ROLE, team.id)
+        values = [
+            id_item,
+            QTableWidgetItem(team.name),
+            QTableWidgetItem(f"{team.team_lead.login} ({team.team_lead.email})"),
+        ]
+        for column, item in enumerate(values):
             self._teams_table.setItem(row, column, item)
 
     def _selected_team(self) -> TeamDto | None:
@@ -130,14 +137,15 @@ class MyTeamWidget(QWidget):
         self._render_members(self._selected_team())
 
     def _render_members(self, team: TeamDto | None) -> None:
-        self._members_table.setRowCount(0)
-        if team is None:
-            self._members_label.setText("Выберите команду слева")
-            return
-        self._members_label.setText(f"Участники команды «{team.name}»")
-        for member in team.members:
-            row = self._members_table.rowCount()
-            self._members_table.insertRow(row)
-            self._members_table.setItem(row, 0, QTableWidgetItem(str(member.id)))
-            self._members_table.setItem(row, 1, QTableWidgetItem(member.login))
-            self._members_table.setItem(row, 2, QTableWidgetItem(member.email))
+        with sorting_paused(self._members_table):
+            self._members_table.setRowCount(0)
+            if team is None:
+                self._members_label.setText("Выберите команду слева")
+                return
+            self._members_label.setText(f"Участники команды «{team.name}»")
+            for member in team.members:
+                row = self._members_table.rowCount()
+                self._members_table.insertRow(row)
+                self._members_table.setItem(row, 0, SortableTableItem(str(member.id), member.id))
+                self._members_table.setItem(row, 1, QTableWidgetItem(member.login))
+                self._members_table.setItem(row, 2, QTableWidgetItem(member.email))

@@ -29,6 +29,7 @@ from app.core.app_context import AppContext
 from app.models.dto import TeamDto
 from app.ui.teams.team_form_dialog import TeamFormDialog
 from app.utils.errors import humanize_error
+from app.utils.qt_helpers import SortableTableItem, sorting_paused
 from app.utils.user_filters import is_pickable_user
 from app.workers.network_worker import run_async
 
@@ -72,6 +73,7 @@ class TeamsWidget(QWidget):
         teams_header = self._teams_table.horizontalHeader()
         teams_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         teams_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._teams_table.setSortingEnabled(True)
         self._teams_table.itemSelectionChanged.connect(self._on_team_selected)
 
         left = QVBoxLayout()
@@ -98,6 +100,7 @@ class TeamsWidget(QWidget):
         members_header = self._members_table.horizontalHeader()
         members_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         members_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._members_table.setSortingEnabled(True)
         self._members_table.itemSelectionChanged.connect(self._update_action_buttons)
 
         right = QVBoxLayout()
@@ -128,18 +131,22 @@ class TeamsWidget(QWidget):
         QMessageBox.warning(self, "Не удалось загрузить команды", humanize_error(exc))
 
     def _render_team_rows(self, teams: list[TeamDto]) -> None:
-        self._teams_table.setRowCount(0)
-        for team in teams:
-            row = self._teams_table.rowCount()
-            self._teams_table.insertRow(row)
-            self._set_team_row(row, team)
+        with sorting_paused(self._teams_table):
+            self._teams_table.setRowCount(0)
+            for team in teams:
+                row = self._teams_table.rowCount()
+                self._teams_table.insertRow(row)
+                self._set_team_row(row, team)
 
     def _set_team_row(self, row: int, team: TeamDto) -> None:
-        values = [str(team.id), team.name, f"{team.team_lead.login} ({team.team_lead.email})"]
-        for column, value in enumerate(values):
-            item = QTableWidgetItem(value)
-            if column == 0:
-                item.setData(_TEAM_ID_ROLE, team.id)
+        id_item = SortableTableItem(str(team.id), team.id)
+        id_item.setData(_TEAM_ID_ROLE, team.id)
+        values = [
+            id_item,
+            QTableWidgetItem(team.name),
+            QTableWidgetItem(f"{team.team_lead.login} ({team.team_lead.email})"),
+        ]
+        for column, item in enumerate(values):
             self._teams_table.setItem(row, column, item)
 
     def _find_team_row(self, team_id: int) -> int | None:
@@ -163,19 +170,20 @@ class TeamsWidget(QWidget):
         self._update_action_buttons()
 
     def _render_members(self, team: TeamDto | None) -> None:
-        self._members_table.setRowCount(0)
-        if team is None:
-            self._members_label.setText("Выберите команду слева")
-            return
-        self._members_label.setText(f"Участники команды «{team.name}»")
-        for member in team.members:
-            row = self._members_table.rowCount()
-            self._members_table.insertRow(row)
-            id_item = QTableWidgetItem(str(member.id))
-            id_item.setData(_MEMBER_ID_ROLE, member.id)
-            self._members_table.setItem(row, 0, id_item)
-            self._members_table.setItem(row, 1, QTableWidgetItem(member.login))
-            self._members_table.setItem(row, 2, QTableWidgetItem(member.email))
+        with sorting_paused(self._members_table):
+            self._members_table.setRowCount(0)
+            if team is None:
+                self._members_label.setText("Выберите команду слева")
+                return
+            self._members_label.setText(f"Участники команды «{team.name}»")
+            for member in team.members:
+                row = self._members_table.rowCount()
+                self._members_table.insertRow(row)
+                id_item = SortableTableItem(str(member.id), member.id)
+                id_item.setData(_MEMBER_ID_ROLE, member.id)
+                self._members_table.setItem(row, 0, id_item)
+                self._members_table.setItem(row, 1, QTableWidgetItem(member.login))
+                self._members_table.setItem(row, 2, QTableWidgetItem(member.email))
 
     def _update_action_buttons(self) -> None:
         team = self._selected_team()
@@ -269,13 +277,14 @@ class TeamsWidget(QWidget):
 
     def _upsert_team(self, team: TeamDto) -> None:
         self._teams[team.id] = team
-        row = self._find_team_row(team.id)
-        if row is not None:
-            self._set_team_row(row, team)
-        else:
-            row = self._teams_table.rowCount()
-            self._teams_table.insertRow(row)
-            self._set_team_row(row, team)
+        with sorting_paused(self._teams_table):
+            row = self._find_team_row(team.id)
+            if row is not None:
+                self._set_team_row(row, team)
+            else:
+                row = self._teams_table.rowCount()
+                self._teams_table.insertRow(row)
+                self._set_team_row(row, team)
         selected = self._selected_team()
         if selected is not None and selected.id == team.id:
             self._render_members(team)

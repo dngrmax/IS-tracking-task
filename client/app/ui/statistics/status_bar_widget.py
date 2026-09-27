@@ -1,14 +1,17 @@
-"""Сегментированный статус-бар: 100% ширины — все задачи выборки, синий
+"""Сегментированный статус-бар: соотношение выполненных и просроченных задач
 
-сегмент — доля выполненных, красный — доля просроченных, остаток — нейтральный
-серый. completed_tasks и overdue_tasks — непересекающиеся подмножества total
-(выполненная задача не может быть просроченной, см. StatisticsRepository), так
-что сегменты корректно складываются в стек без наложений. Скругление задаётся
-не через общий tone-стиль (иначе оно было бы видно и на стыках сегментов), а
-адресно на каждый вызов set_counts — скругляются только внешние углы крайних
-видимых (ширина > 0) сегментов, стыки между сегментами всегда прямые. Над
-баром — подпись вида "Выполнено: P% · Просрочено: P%", чтобы доля была видна
-и в виде текста, а не только по ширине сегмента.
+между собой, а не относительно всех задач выборки — ещё не выполненные и не
+просроченные задачи (NEW/IN_PROGRESS без просрочки) и отменённые в бар не
+входят, это соотношение только "выполнено vs просрочено". 100% ширины =
+completed + overdue. completed_tasks и overdue_tasks — непересекающиеся
+подмножества (выполненная задача не может быть просроченной, см.
+StatisticsRepository), так что синий и красный сегменты корректно
+складываются в стек без наложений; серый сегмент — не "остальные задачи", а
+только остаток от независимого округления двух долей (обычно 0-1%). Скругление
+задаётся не через общий tone-стиль (иначе оно было бы видно и на стыках
+сегментов), а адресно на каждый вызов set_counts — скругляются только внешние
+углы крайних видимых (ширина > 0) сегментов, стыки между сегментами всегда
+прямые. Над баром — подпись вида "Выполнено: P% · Просрочено: P%".
 """
 
 from __future__ import annotations
@@ -47,7 +50,7 @@ class TaskStatusBar(QWidget):
         outer.addWidget(self._label)
         outer.addWidget(bar_row)
 
-        self.set_counts(0, 0, 0)
+        self.set_counts(0, 0)
 
     def _make_segment(self, tone: str) -> QFrame:
         frame = QFrame()
@@ -64,14 +67,14 @@ class TaskStatusBar(QWidget):
             f"border-top-right-radius: {right}; border-bottom-right-radius: {right};"
         )
 
-    def set_counts(self, total: int, completed: int, overdue: int) -> None:
-        if total <= 0:
+    def set_counts(self, completed: int, overdue: int) -> None:
+        relevant = completed + overdue
+        if relevant <= 0:
             completed_pct, overdue_pct = 0, 0
         else:
-            completed_pct = round(completed / total * 100)
-            overdue_pct = round(overdue / total * 100)
-        neutral_pct = max(0, 100 - completed_pct - overdue_pct)
-        neutral_stretch = neutral_pct if total > 0 else 1
+            completed_pct = round(completed / relevant * 100)
+            overdue_pct = round(overdue / relevant * 100)
+        neutral_stretch = max(0, 100 - completed_pct - overdue_pct) if relevant > 0 else 1
 
         self._layout.setStretch(0, completed_pct)
         self._layout.setStretch(1, overdue_pct)
@@ -85,7 +88,7 @@ class TaskStatusBar(QWidget):
         for i, frame in enumerate(segments):
             frame.setStyleSheet(self._corner_style(i == first_visible, i == last_visible))
 
-        if total <= 0:
+        if relevant <= 0:
             self._label.setText("н/д")
         else:
             self._label.setText(f"Выполнено: {completed_pct}% · Просрочено: {overdue_pct}%")

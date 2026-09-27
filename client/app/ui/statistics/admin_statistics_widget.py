@@ -26,6 +26,7 @@ from app.ui.statistics.cards_widget import StatisticsCardsWidget
 from app.ui.statistics.period_filter_widget import PeriodFilterWidget
 from app.ui.statistics.user_statistics_dialog import UserStatisticsDialog
 from app.utils.errors import humanize_error
+from app.utils.qt_helpers import NO_VALUE_SORT_KEY, SortableTableItem, sorting_paused
 from app.workers.network_worker import run_async
 
 _TEAM_COLUMNS = [
@@ -85,6 +86,7 @@ class AdminStatisticsWidget(QWidget):
         teams_header = self._teams_table.horizontalHeader()
         teams_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         teams_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self._teams_table.setSortingEnabled(True)
 
         self._users_table = QTableWidget(0, len(_USER_COLUMNS))
         self._users_table.setHorizontalHeaderLabels(_USER_COLUMNS)
@@ -101,6 +103,7 @@ class AdminStatisticsWidget(QWidget):
         # переносится внутри фиксированной ширины, а не расширяет столбец.
         users_header.setSectionResizeMode(_USER_TEAMS_COLUMN, QHeaderView.ResizeMode.Interactive)
         self._users_table.setColumnWidth(_USER_TEAMS_COLUMN, _USER_TEAMS_COLUMN_WIDTH)
+        self._users_table.setSortingEnabled(True)
         self._users_table.doubleClicked.connect(lambda _index: self._open_selected_user())
 
         tabs = QTabWidget()
@@ -151,56 +154,76 @@ class AdminStatisticsWidget(QWidget):
         QMessageBox.warning(self, "Не удалось загрузить статистику", humanize_error(exc))
 
     def _render_team_rows(self, teams: list[TeamStatisticsDto]) -> None:
-        self._teams_table.setRowCount(0)
-        for team in teams:
-            row = self._teams_table.rowCount()
-            self._teams_table.insertRow(row)
-            values = [
-                team.team_name,
-                str(team.total_tasks),
-                str(team.completed_tasks),
-                str(team.in_progress_tasks),
-                str(team.overdue_tasks),
-                f"{team.completion_rate:.1f}%",
-                f"{team.avg_completion_hours:.1f} ч" if team.avg_completion_hours is not None else "—",
-                (
-                    f"{team.on_time_completion_rate:.1f}%"
-                    if team.on_time_completion_rate is not None
-                    else "—"
-                ),
-            ]
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                if column == 0:
-                    item.setData(_TEAM_ROLE, team.team_id)
-                self._teams_table.setItem(row, column, item)
+        with sorting_paused(self._teams_table):
+            self._teams_table.setRowCount(0)
+            for team in teams:
+                row = self._teams_table.rowCount()
+                self._teams_table.insertRow(row)
+                name_item = QTableWidgetItem(team.team_name)
+                name_item.setData(_TEAM_ROLE, team.team_id)
+                values = [
+                    name_item,
+                    SortableTableItem(str(team.total_tasks), team.total_tasks),
+                    SortableTableItem(str(team.completed_tasks), team.completed_tasks),
+                    SortableTableItem(str(team.in_progress_tasks), team.in_progress_tasks),
+                    SortableTableItem(str(team.overdue_tasks), team.overdue_tasks),
+                    SortableTableItem(f"{team.completion_rate:.1f}%", team.completion_rate),
+                    SortableTableItem(
+                        f"{team.avg_completion_hours:.1f} ч" if team.avg_completion_hours is not None else "—",
+                        team.avg_completion_hours if team.avg_completion_hours is not None else NO_VALUE_SORT_KEY,
+                    ),
+                    SortableTableItem(
+                        (
+                            f"{team.on_time_completion_rate:.1f}%"
+                            if team.on_time_completion_rate is not None
+                            else "—"
+                        ),
+                        (
+                            team.on_time_completion_rate
+                            if team.on_time_completion_rate is not None
+                            else NO_VALUE_SORT_KEY
+                        ),
+                    ),
+                ]
+                for column, item in enumerate(values):
+                    self._teams_table.setItem(row, column, item)
 
     def _render_user_rows(self, users: list[UserStatisticsDto]) -> None:
-        self._users_table.setRowCount(0)
-        for user in users:
-            row = self._users_table.rowCount()
-            self._users_table.insertRow(row)
-            values = [
-                user.login,
-                "\n".join(user.teams) if user.teams else "—",
-                str(user.total_tasks),
-                str(user.completed_tasks),
-                str(user.in_progress_tasks),
-                str(user.overdue_tasks),
-                f"{user.completion_rate:.1f}%",
-                f"{user.avg_completion_hours:.1f} ч" if user.avg_completion_hours is not None else "—",
-                (
-                    f"{user.on_time_completion_rate:.1f}%"
-                    if user.on_time_completion_rate is not None
-                    else "—"
-                ),
-            ]
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                if column == 0:
-                    item.setData(_USER_ROLE, user.user_id)
-                self._users_table.setItem(row, column, item)
-        self._users_table.resizeRowsToContents()
+        with sorting_paused(self._users_table):
+            self._users_table.setRowCount(0)
+            for user in users:
+                row = self._users_table.rowCount()
+                self._users_table.insertRow(row)
+                login_item = QTableWidgetItem(user.login)
+                login_item.setData(_USER_ROLE, user.user_id)
+                values = [
+                    login_item,
+                    QTableWidgetItem("\n".join(user.teams) if user.teams else "—"),
+                    SortableTableItem(str(user.total_tasks), user.total_tasks),
+                    SortableTableItem(str(user.completed_tasks), user.completed_tasks),
+                    SortableTableItem(str(user.in_progress_tasks), user.in_progress_tasks),
+                    SortableTableItem(str(user.overdue_tasks), user.overdue_tasks),
+                    SortableTableItem(f"{user.completion_rate:.1f}%", user.completion_rate),
+                    SortableTableItem(
+                        f"{user.avg_completion_hours:.1f} ч" if user.avg_completion_hours is not None else "—",
+                        user.avg_completion_hours if user.avg_completion_hours is not None else NO_VALUE_SORT_KEY,
+                    ),
+                    SortableTableItem(
+                        (
+                            f"{user.on_time_completion_rate:.1f}%"
+                            if user.on_time_completion_rate is not None
+                            else "—"
+                        ),
+                        (
+                            user.on_time_completion_rate
+                            if user.on_time_completion_rate is not None
+                            else NO_VALUE_SORT_KEY
+                        ),
+                    ),
+                ]
+                for column, item in enumerate(values):
+                    self._users_table.setItem(row, column, item)
+            self._users_table.resizeRowsToContents()
 
     def _open_selected_user(self) -> None:
         row = self._users_table.currentRow()
