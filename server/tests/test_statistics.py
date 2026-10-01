@@ -72,10 +72,23 @@ async def test_worker_cannot_access_team_or_admin_statistics(
     await _login(client, worker.login)
     assert (await client.get("/statistics/team")).status_code == 403
     assert (await client.get("/statistics/team/users")).status_code == 403
+    assert (await client.get("/statistics/team/teams")).status_code == 403
     assert (await client.get("/statistics/admin")).status_code == 403
     assert (await client.get("/statistics/admin/teams")).status_code == 403
     assert (await client.get("/statistics/admin/users")).status_code == 403
     assert (await client.get(f"/statistics/admin/users/{admin.id}")).status_code == 403
+
+
+async def test_admin_forbidden_team_lead_statistics(client: AsyncClient, db: AsyncSession) -> None:
+    admin = await create_user(
+        db, login="admin_forbidden_team_stats", email="admin_forbidden_team_stats@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+
+    await _login(client, admin.login)
+    assert (await client.get("/statistics/team")).status_code == 403
+    assert (await client.get("/statistics/team/users")).status_code == 403
+    assert (await client.get("/statistics/team/teams")).status_code == 403
 
 
 async def test_team_lead_sees_only_own_team_statistics(
@@ -131,6 +144,93 @@ async def test_team_lead_forbidden_admin_statistics(client: AsyncClient, db: Asy
     assert (await client.get("/statistics/admin")).status_code == 403
     assert (await client.get("/statistics/admin/teams")).status_code == 403
     assert (await client.get("/statistics/admin/users")).status_code == 403
+
+
+async def test_team_lead_teams_statistics_split_by_team(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    lead = await create_user(
+        db, login="tl_multi_team", email="tl_multi_team@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    worker_a = await create_user(
+        db, login="worker_multi_team_a", email="worker_multi_team_a@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    worker_b = await create_user(
+        db, login="worker_multi_team_b", email="worker_multi_team_b@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    team_1 = await create_team(db, name="Multi Team 1", team_lead_id=lead.id, member_ids=(worker_a.id,))
+    team_2 = await create_team(db, name="Multi Team 2", team_lead_id=lead.id, member_ids=(worker_b.id,))
+
+    await _login(client, lead.login)
+    await client.post(
+        "/tasks", json={"title": "T1 task", "assignee_id": worker_a.id, "team_id": team_1.id}
+    )
+    await client.post(
+        "/tasks", json={"title": "T2 task 1", "assignee_id": worker_b.id, "team_id": team_2.id}
+    )
+    t2_task_2 = await client.post(
+        "/tasks", json={"title": "T2 task 2", "assignee_id": worker_b.id, "team_id": team_2.id}
+    )
+    done_response = await client.patch(
+        f"/tasks/{t2_task_2.json()['id']}", json={"status_code": "DONE"}
+    )
+    assert done_response.status_code == 200
+
+    combined = await client.get("/statistics/team")
+    assert combined.status_code == 200
+    assert combined.json()["total_tasks"] == 3
+
+    by_team = await client.get("/statistics/team/teams")
+    assert by_team.status_code == 200
+    rows = {row["team_id"]: row for row in by_team.json()}
+    assert set(rows) == {team_1.id, team_2.id}
+    assert rows[team_1.id]["total_tasks"] == 1
+    assert rows[team_1.id]["completed_tasks"] == 0
+    assert rows[team_2.id]["total_tasks"] == 2
+    assert rows[team_2.id]["completed_tasks"] == 1
+
+
+async def test_worker_teams_statistics_split_by_tagged_team(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    lead = await create_user(
+        db, login="tl_worker_multi_team", email="tl_worker_multi_team@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    worker = await create_user(
+        db, login="worker_in_two_teams", email="worker_in_two_teams@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    team_1 = await create_team(db, name="Worker Team 1", team_lead_id=lead.id, member_ids=(worker.id,))
+    team_2 = await create_team(db, name="Worker Team 2", team_lead_id=lead.id, member_ids=(worker.id,))
+    team_3 = await create_team(db, name="Worker Team 3", team_lead_id=lead.id, member_ids=(worker.id,))
+
+    await _login(client, lead.login)
+    await client.post(
+        "/tasks", json={"title": "Team 1 task", "assignee_id": worker.id, "team_id": team_1.id}
+    )
+    await client.post(
+        "/tasks", json={"title": "Team 2 task", "assignee_id": worker.id, "team_id": team_2.id}
+    )
+    await client.post("/tasks", json={"title": "Untagged task", "assignee_id": worker.id})
+
+    await client.post("/auth/logout")
+    await _login(client, worker.login)
+
+    overall = await client.get("/statistics/me")
+    assert overall.status_code == 200
+    assert overall.json()["total_tasks"] == 3
+
+    by_team = await client.get("/statistics/me/teams")
+    assert by_team.status_code == 200
+    rows = {row["team_id"]: row for row in by_team.json()}
+    assert set(rows) == {team_1.id, team_2.id, team_3.id}
+    assert rows[team_1.id]["total_tasks"] == 1
+    assert rows[team_2.id]["total_tasks"] == 1
+    assert rows[team_3.id]["total_tasks"] == 0
 
 
 async def test_admin_gets_global_team_and_user_statistics(

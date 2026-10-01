@@ -25,6 +25,17 @@ async def get_my_statistics(
     return await service.get_my_statistics(current_user, period, date_from, date_to)
 
 
+@router.get("/me/teams", response_model=list[TeamStatistics])
+async def get_my_teams_statistics(
+    period: PeriodFilter = PeriodFilter.ALL_TIME,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    current_user: User = Depends(get_current_user),
+    service: StatisticsService = Depends(get_statistics_service),
+) -> list[TeamStatistics]:
+    return await service.get_my_teams_statistics(current_user, period, date_from, date_to)
+
+
 @router.get("/team", response_model=StatisticsSummary, dependencies=[Depends(team_lead_only)])
 async def get_team_statistics(
     period: PeriodFilter = PeriodFilter.ALL_TIME,
@@ -47,6 +58,19 @@ async def get_team_users_statistics(
     service: StatisticsService = Depends(get_statistics_service),
 ) -> list[UserStatistics]:
     return await service.get_team_users_statistics(current_user, period, date_from, date_to)
+
+
+@router.get(
+    "/team/teams", response_model=list[TeamStatistics], dependencies=[Depends(team_lead_only)]
+)
+async def get_lead_teams_statistics(
+    period: PeriodFilter = PeriodFilter.ALL_TIME,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    current_user: User = Depends(get_current_user),
+    service: StatisticsService = Depends(get_statistics_service),
+) -> list[TeamStatistics]:
+    return await service.get_lead_teams_statistics(current_user, period, date_from, date_to)
 
 
 @router.get("/admin", response_model=StatisticsSummary, dependencies=[Depends(admin_only)])

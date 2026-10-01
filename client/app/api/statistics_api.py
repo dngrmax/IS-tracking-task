@@ -32,6 +32,18 @@ class StatisticsApi:
         body = cast(JsonObject, self._http.get("/statistics/me", params=_params(period, date_from, date_to)))
         return StatisticsSummaryDto.from_dict(body)
 
+    def get_my_teams_statistics(
+        self,
+        period: PeriodFilter = PeriodFilter.ALL_TIME,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
+    ) -> list[TeamStatisticsDto]:
+        body = cast(
+            list[object],
+            self._http.get("/statistics/me/teams", params=_params(period, date_from, date_to)),
+        )
+        return [TeamStatisticsDto.from_dict(cast(JsonObject, item)) for item in body]
+
     def get_team_statistics(
         self,
         period: PeriodFilter = PeriodFilter.ALL_TIME,
@@ -54,6 +66,18 @@ class StatisticsApi:
             self._http.get("/statistics/team/users", params=_params(period, date_from, date_to)),
         )
         return [UserStatisticsDto.from_dict(cast(JsonObject, item)) for item in body]
+
+    def get_lead_teams_statistics(
+        self,
+        period: PeriodFilter = PeriodFilter.ALL_TIME,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
+    ) -> list[TeamStatisticsDto]:
+        body = cast(
+            list[object],
+            self._http.get("/statistics/team/teams", params=_params(period, date_from, date_to)),
+        )
+        return [TeamStatisticsDto.from_dict(cast(JsonObject, item)) for item in body]
 
     def get_admin_summary(
         self,

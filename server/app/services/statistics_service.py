@@ -7,6 +7,7 @@ from sqlalchemy import Row
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.models.enums import TaskStatusCode
 from app.models.task import Task
+from app.models.team import Team
 from app.models.user import User
 from app.repositories.statistics_repository import StatisticsRepository
 from app.repositories.team_repository import TeamRepository
@@ -23,6 +24,13 @@ class StatisticsService:
     DTO. Проверки роли остаются на уровне endpoint (require_roles) — здесь
     для TEAM_LEAD-сценариев физически невозможно запросить чужую команду,
     так как множество assignee_ids всегда строится из current_user.id.
+
+    Тимлид может руководить несколькими командами, а сотрудник может состоять
+    в нескольких командах — поэтому помимо объединённых get_team_statistics/
+    get_my_statistics есть отдельные разрезы по каждой команде:
+    get_lead_teams_statistics (команды тимлида по отдельности, как в
+    админ-панели) и get_my_teams_statistics (свои задачи сотрудника в разрезе
+    по их team_id).
     """
 
     def __init__(
@@ -96,6 +104,45 @@ class StatisticsService:
             for user in members
         ]
 
+    async def get_lead_teams_statistics(
+        self,
+        current_user: User,
+        period: PeriodFilter,
+        date_from: datetime | None,
+        date_to: datetime | None,
+    ) -> list[TeamStatistics]:
+        created_from, created_to = self._resolve_period(period, date_from, date_to)
+        teams = await self._teams.list_led_by(current_user.id)
+        return await self._build_teams_statistics(teams, created_from, created_to)
+
+    async def get_my_teams_statistics(
+        self,
+        current_user: User,
+        period: PeriodFilter,
+        date_from: datetime | None,
+        date_to: datetime | None,
+    ) -> list[TeamStatistics]:
+        created_from, created_to = self._resolve_period(period, date_from, date_to)
+        teams = await self._teams.list_by_user(current_user.id)
+        if not teams:
+            return []
+
+        now = datetime.now(timezone.utc)
+        rows = await self._stats.aggregate(
+            now=now,
+            group_by=Task.team_id,
+            assignee_ids=[current_user.id],
+            created_from=created_from,
+            created_to=created_to,
+        )
+        rows_by_team = {
+            int(row._mapping["team_id"]): row for row in rows if row._mapping["team_id"] is not None
+        }
+        return [
+            self._build_team_statistics(team, self._row_to_summary(rows_by_team.get(team.id)))
+            for team in teams
+        ]
+
     async def get_admin_summary(
         self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
     ) -> StatisticsSummary:
@@ -108,33 +155,8 @@ class StatisticsService:
         self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
     ) -> list[TeamStatistics]:
         created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
         teams = await self._teams.list_all()
-
-        result: list[TeamStatistics] = []
-        for team in teams:
-            assignee_ids = list({team.team_lead_id, *[member.id for member in team.members]})
-            rows = await self._stats.aggregate(
-                now=now, assignee_ids=assignee_ids, created_from=created_from, created_to=created_to
-            )
-            summary = self._row_to_summary(rows[0] if rows else None)
-            result.append(
-                TeamStatistics(
-                    team_id=team.id,
-                    team_name=team.name,
-                    total_tasks=summary.total_tasks,
-                    new_tasks=summary.new_tasks,
-                    in_progress_tasks=summary.in_progress_tasks,
-                    completed_tasks=summary.completed_tasks,
-                    overdue_tasks=summary.overdue_tasks,
-                    completion_rate=summary.completion_rate,
-                    overdue_rate=summary.overdue_rate,
-                    avg_completion_hours=summary.avg_completion_hours,
-                    on_time_completion_rate=summary.on_time_completion_rate,
-                    status_breakdown=summary.status_breakdown,
-                )
-            )
-        return result
+        return await self._build_teams_statistics(teams, created_from, created_to)
 
     async def get_all_users_statistics(
         self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
@@ -250,6 +272,36 @@ class StatisticsService:
             completion_rate=summary.completion_rate,
             avg_completion_hours=summary.avg_completion_hours,
             on_time_completion_rate=summary.on_time_completion_rate,
+        )
+
+    async def _build_teams_statistics(
+        self, teams: Sequence[Team], created_from: datetime | None, created_to: datetime | None
+    ) -> list[TeamStatistics]:
+        now = datetime.now(timezone.utc)
+        result: list[TeamStatistics] = []
+        for team in teams:
+            assignee_ids = list({team.team_lead_id, *[member.id for member in team.members]})
+            rows = await self._stats.aggregate(
+                now=now, assignee_ids=assignee_ids, created_from=created_from, created_to=created_to
+            )
+            summary = self._row_to_summary(rows[0] if rows else None)
+            result.append(self._build_team_statistics(team, summary))
+        return result
+
+    def _build_team_statistics(self, team: Team, summary: StatisticsSummary) -> TeamStatistics:
+        return TeamStatistics(
+            team_id=team.id,
+            team_name=team.name,
+            total_tasks=summary.total_tasks,
+            new_tasks=summary.new_tasks,
+            in_progress_tasks=summary.in_progress_tasks,
+            completed_tasks=summary.completed_tasks,
+            overdue_tasks=summary.overdue_tasks,
+            completion_rate=summary.completion_rate,
+            overdue_rate=summary.overdue_rate,
+            avg_completion_hours=summary.avg_completion_hours,
+            on_time_completion_rate=summary.on_time_completion_rate,
+            status_breakdown=summary.status_breakdown,
         )
 
     def _teams_by_user(self, teams: Sequence[Any]) -> dict[int, list[str]]:
