@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from app.core.app_context import AppContext
 from app.models.requests import RegisterRequest
+from app.ui.personal_data_policy_dialog import PersonalDataPolicyDialog
 from app.ui.theme import set_tone
 from app.utils.errors import humanize_error
 from app.workers.network_worker import run_async
@@ -47,6 +49,19 @@ class RegistrationWindow(QWidget):
         form.addRow("Пароль:", self._password_edit)
         form.addRow("Повтор пароля:", self._password_confirm_edit)
 
+        # QCheckBox не умеет показывать ссылки, поэтому кликабельная часть фразы —
+        # отдельный QLabel рядом с флажком.
+        self._consent_checkbox = QCheckBox("Я согласен(на) на")
+        consent_link = QLabel('<a href="#">обработку персональных данных</a>')
+        consent_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        consent_link.linkActivated.connect(self._show_policy)
+
+        consent_row = QHBoxLayout()
+        consent_row.setSpacing(4)
+        consent_row.addWidget(self._consent_checkbox)
+        consent_row.addWidget(consent_link)
+        consent_row.addStretch()
+
         self._message_label = QLabel("")
         self._message_label.setWordWrap(True)
         self._message_label.hide()
@@ -66,6 +81,7 @@ class RegistrationWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("<h2>Регистрация нового сотрудника</h2>"))
         layout.addLayout(form)
+        layout.addLayout(consent_row)
         layout.addWidget(self._message_label)
         layout.addLayout(buttons_row)
 
@@ -81,6 +97,11 @@ class RegistrationWindow(QWidget):
         if password != password_confirmation:
             self._show_message("Пароли не совпадают.", is_error=True)
             return
+        if not self._consent_checkbox.isChecked():
+            self._show_message(
+                "Необходимо дать согласие на обработку персональных данных.", is_error=True
+            )
+            return
 
         self._set_busy(True)
         request = RegisterRequest(
@@ -92,6 +113,9 @@ class RegistrationWindow(QWidget):
             self._on_register_success,
             self._on_register_error,
         )
+
+    def _show_policy(self) -> None:
+        PersonalDataPolicyDialog(self).exec()
 
     def _on_register_success(self, result: object) -> None:
         self._set_busy(False)
@@ -110,6 +134,7 @@ class RegistrationWindow(QWidget):
         self._login_edit.clear()
         self._password_edit.clear()
         self._password_confirm_edit.clear()
+        self._consent_checkbox.setChecked(False)
 
     def _set_busy(self, busy: bool) -> None:
         self._submit_button.setEnabled(not busy)
