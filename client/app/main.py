@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import sys
 
+from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtWidgets import QApplication, QWidget
 
 from app.core.app_context import AppContext
@@ -87,6 +88,22 @@ def _configure_logging() -> None:
     )
 
 
+def _install_qt_translations(app: QApplication) -> None:
+    """Русифицирует стандартные элементы Qt: кнопки QDialogButtonBox
+    (Save/Cancel), QInputDialog (OK/Cancel), QMessageBox (Yes/No).
+
+    Без переводчика Qt показывает их подписи по-английски независимо от
+    языка остального интерфейса. Если файл перевода не найден (например,
+    в урезанной сборке), клиент продолжает работать с английскими подписями.
+    """
+    translator = QTranslator(app)
+    translations_path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if translator.load(QLocale(QLocale.Language.Russian), "qtbase", "_", translations_path):
+        app.installTranslator(translator)
+    else:
+        logger.warning("Не найден перевод Qt (qtbase_ru) в %s", translations_path)
+
+
 def main() -> int:
     _configure_logging()
     logger.info("Запуск клиента, API=%s WS=%s", settings.api_base_url, settings.ws_base_url)
@@ -94,6 +111,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Учёт выполнения задач")
     app.setQuitOnLastWindowClosed(True)
+    _install_qt_translations(app)
     apply_theme(app)
 
     context = AppContext.create(settings)
