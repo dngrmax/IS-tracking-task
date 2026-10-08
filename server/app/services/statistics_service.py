@@ -12,25 +12,28 @@ from app.models.user import User
 from app.repositories.statistics_repository import StatisticsRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
-from app.schemas.statistics import PeriodFilter, StatisticsSummary, TeamStatistics, UserStatistics
+from app.schemas.statistics import (
+    PeriodFilter,
+    PeriodQuery,
+    StatisticsSummary,
+    TeamStatistics,
+    UserStatistics,
+)
 
 
 class StatisticsService:
-    """Статистика выполнения задач: свои задачи (любая роль), команда
+    """Статистика выполнения задач: свои задачи (любая роль), команды
 
-    (TEAM_LEAD — только своя, через ту же membership-модель, что и
-    TaskService), вся система (ADMIN). Здесь же — разрешение фильтра периода
-    в конкретные границы дат и превращение "сырых" агрегатов репозитория в
-    DTO. Проверки роли остаются на уровне endpoint (require_roles) — здесь
-    для TEAM_LEAD-сценариев физически невозможно запросить чужую команду,
-    так как множество assignee_ids всегда строится из current_user.id.
+    тимлида (только руководимые), вся система (ADMIN). Здесь же — разрешение
+    фильтра периода в конкретные границы дат и превращение "сырых" агрегатов
+    репозитория в DTO. Проверки роли остаются на уровне endpoint
+    (require_roles) — для TEAM_LEAD-сценариев физически невозможно запросить
+    чужую команду, так как множество команд всегда строится из current_user.id.
 
-    Тимлид может руководить несколькими командами, а сотрудник может состоять
-    в нескольких командах — поэтому помимо объединённых get_team_statistics/
-    get_my_statistics есть отдельные разрезы по каждой команде:
-    get_lead_teams_statistics (команды тимлида по отдельности, как в
-    админ-панели) и get_my_teams_statistics (свои задачи сотрудника в разрезе
-    по их team_id).
+    "Задача команды" — задача с Task.team_id этой команды (то же правило,
+    что и для прав в TaskService). Поэтому статистика команд всегда
+    фильтруется/группируется по team_id: задачи "без команды" в неё не
+    попадают, а участник нескольких команд не учитывается дважды.
     """
 
     def __init__(
@@ -43,53 +46,42 @@ class StatisticsService:
         self._teams = team_repository
         self._users = user_repository
 
-    async def get_my_statistics(
-        self,
-        current_user: User,
-        period: PeriodFilter,
-        date_from: datetime | None,
-        date_to: datetime | None,
-    ) -> StatisticsSummary:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
+    async def get_my_statistics(self, current_user: User, query: PeriodQuery) -> StatisticsSummary:
+        created_from, created_to = self._resolve_period(query)
         rows = await self._stats.aggregate(
-            now=now, assignee_ids=[current_user.id], created_from=created_from, created_to=created_to
+            now=self._now(), assignee_ids=[current_user.id], created_from=created_from, created_to=created_to
         )
         return self._row_to_summary(rows[0] if rows else None)
 
-    async def get_team_statistics(
-        self,
-        current_user: User,
-        period: PeriodFilter,
-        date_from: datetime | None,
-        date_to: datetime | None,
-    ) -> StatisticsSummary:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
-        assignee_ids = await self._teams.list_member_user_ids_for_lead(current_user.id)
-        assignee_ids = list({*assignee_ids, current_user.id})
+    async def get_team_statistics(self, current_user: User, query: PeriodQuery) -> StatisticsSummary:
+        """Сводка по всем задачам команд, которыми руководит тимлид."""
+        created_from, created_to = self._resolve_period(query)
+        led_team_ids = await self._teams.list_led_team_ids(current_user.id)
+        if not led_team_ids:
+            return self._row_to_summary(None)
         rows = await self._stats.aggregate(
-            now=now, assignee_ids=assignee_ids, created_from=created_from, created_to=created_to
+            now=self._now(), team_ids=led_team_ids, created_from=created_from, created_to=created_to
         )
         return self._row_to_summary(rows[0] if rows else None)
 
     async def get_team_users_statistics(
-        self,
-        current_user: User,
-        period: PeriodFilter,
-        date_from: datetime | None,
-        date_to: datetime | None,
+        self, current_user: User, query: PeriodQuery
     ) -> list[UserStatistics]:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
+        """По каждому участнику команд тимлида (включая его самого) — только
+
+        задачи этих команд.
+        """
+        created_from, created_to = self._resolve_period(query)
+        led_team_ids = await self._teams.list_led_team_ids(current_user.id)
         member_ids = await self._teams.list_member_user_ids_for_lead(current_user.id)
         if not member_ids:
             return []
 
         rows = await self._stats.aggregate(
-            now=now,
+            now=self._now(),
             group_by=Task.assignee_id,
             assignee_ids=member_ids,
+            team_ids=led_team_ids,
             created_from=created_from,
             created_to=created_to,
         )
@@ -105,70 +97,53 @@ class StatisticsService:
         ]
 
     async def get_lead_teams_statistics(
-        self,
-        current_user: User,
-        period: PeriodFilter,
-        date_from: datetime | None,
-        date_to: datetime | None,
+        self, current_user: User, query: PeriodQuery
     ) -> list[TeamStatistics]:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
         teams = await self._teams.list_led_by(current_user.id)
-        return await self._build_teams_statistics(teams, created_from, created_to)
+        return await self._build_teams_statistics(teams, query)
 
     async def get_my_teams_statistics(
-        self,
-        current_user: User,
-        period: PeriodFilter,
-        date_from: datetime | None,
-        date_to: datetime | None,
+        self, current_user: User, query: PeriodQuery
     ) -> list[TeamStatistics]:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
+        """Свои задачи сотрудника в разрезе команд, в которых он состоит."""
+        created_from, created_to = self._resolve_period(query)
         teams = await self._teams.list_by_user(current_user.id)
         if not teams:
             return []
 
-        now = datetime.now(timezone.utc)
         rows = await self._stats.aggregate(
-            now=now,
+            now=self._now(),
             group_by=Task.team_id,
             assignee_ids=[current_user.id],
+            team_ids=[team.id for team in teams],
             created_from=created_from,
             created_to=created_to,
         )
-        rows_by_team = {
-            int(row._mapping["team_id"]): row for row in rows if row._mapping["team_id"] is not None
-        }
+        rows_by_team = {int(row._mapping["team_id"]): row for row in rows}
         return [
             self._build_team_statistics(team, self._row_to_summary(rows_by_team.get(team.id)))
             for team in teams
         ]
 
-    async def get_admin_summary(
-        self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
-    ) -> StatisticsSummary:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
-        rows = await self._stats.aggregate(now=now, created_from=created_from, created_to=created_to)
+    async def get_admin_summary(self, query: PeriodQuery) -> StatisticsSummary:
+        created_from, created_to = self._resolve_period(query)
+        rows = await self._stats.aggregate(
+            now=self._now(), created_from=created_from, created_to=created_to
+        )
         return self._row_to_summary(rows[0] if rows else None)
 
-    async def get_teams_statistics(
-        self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
-    ) -> list[TeamStatistics]:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
+    async def get_teams_statistics(self, query: PeriodQuery) -> list[TeamStatistics]:
         teams = await self._teams.list_all()
-        return await self._build_teams_statistics(teams, created_from, created_to)
+        return await self._build_teams_statistics(teams, query)
 
-    async def get_all_users_statistics(
-        self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
-    ) -> list[UserStatistics]:
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
+    async def get_all_users_statistics(self, query: PeriodQuery) -> list[UserStatistics]:
+        created_from, created_to = self._resolve_period(query)
         users = await self._users.list_all()
         teams = await self._teams.list_all()
         teams_by_user = self._teams_by_user(teams)
 
         rows = await self._stats.aggregate(
-            now=now, group_by=Task.assignee_id, created_from=created_from, created_to=created_to
+            now=self._now(), group_by=Task.assignee_id, created_from=created_from, created_to=created_to
         )
         rows_by_user = {int(row._mapping["assignee_id"]): row for row in rows}
 
@@ -177,47 +152,54 @@ class StatisticsService:
             for user in users
         ]
 
-    async def get_user_statistics(
-        self,
-        user_id: int,
-        period: PeriodFilter,
-        date_from: datetime | None,
-        date_to: datetime | None,
-    ) -> UserStatistics:
+    async def get_user_statistics(self, user_id: int, query: PeriodQuery) -> UserStatistics:
         user = await self._users.get_by_id(user_id)
         if user is None:
             raise NotFoundError("Пользователь не найден")
 
-        created_from, created_to = self._resolve_period(period, date_from, date_to)
-        now = datetime.now(timezone.utc)
+        created_from, created_to = self._resolve_period(query)
         teams = await self._teams.list_all()
         teams_by_user = self._teams_by_user(teams)
 
         rows = await self._stats.aggregate(
-            now=now, assignee_ids=[user_id], created_from=created_from, created_to=created_to
+            now=self._now(), assignee_ids=[user_id], created_from=created_from, created_to=created_to
         )
         return self._row_to_user_statistics(user, teams_by_user.get(user.id, []), rows[0] if rows else None)
 
-    def _resolve_period(
-        self, period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
-    ) -> tuple[datetime | None, datetime | None]:
-        if period == PeriodFilter.ALL_TIME:
+    @staticmethod
+    def _as_aware(value: datetime | None) -> datetime | None:
+        """Дата без часового пояса трактуется как UTC."""
+        if value is None or value.tzinfo is not None:
+            return value
+        return value.replace(tzinfo=timezone.utc)
+
+    @staticmethod
+    def _now() -> datetime:
+        return datetime.now(timezone.utc)
+
+    def _resolve_period(self, query: PeriodQuery) -> tuple[datetime | None, datetime | None]:
+        """Границы периода в UTC. "Текущая неделя"/"текущий месяц" начинаются
+
+        в 00:00 по местному времени клиента (utc_offset_minutes).
+        """
+        if query.period == PeriodFilter.ALL_TIME:
             return None, None
 
-        now = datetime.now(timezone.utc)
-        if period == PeriodFilter.WEEK:
-            start = (now - timedelta(days=now.weekday())).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
-            return start, None
-        if period == PeriodFilter.MONTH:
-            start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            return start, None
+        client_tz = timezone(timedelta(minutes=query.utc_offset_minutes))
+        local_now = datetime.now(client_tz)
+        local_midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if query.period == PeriodFilter.WEEK:
+            start = local_midnight - timedelta(days=local_now.weekday())
+            return start.astimezone(timezone.utc), None
+        if query.period == PeriodFilter.MONTH:
+            start = local_midnight.replace(day=1)
+            return start.astimezone(timezone.utc), None
 
+        date_from, date_to = self._as_aware(query.date_from), self._as_aware(query.date_to)
         if date_from is None:
             raise BadRequestError("Для произвольного периода необходимо указать date_from")
-        if date_from.date() > now.date():
-            raise BadRequestError("date_from не может быть позже сегодняшней даты")
+        if date_from > local_now:
+            raise BadRequestError("date_from не может быть позже текущего момента")
         if date_to is not None and date_to < date_from:
             raise BadRequestError("date_to не может быть раньше date_from")
         return date_from, date_to
@@ -275,18 +257,24 @@ class StatisticsService:
         )
 
     async def _build_teams_statistics(
-        self, teams: Sequence[Team], created_from: datetime | None, created_to: datetime | None
+        self, teams: Sequence[Team], query: PeriodQuery
     ) -> list[TeamStatistics]:
-        now = datetime.now(timezone.utc)
-        result: list[TeamStatistics] = []
-        for team in teams:
-            assignee_ids = list({team.team_lead_id, *[member.id for member in team.members]})
-            rows = await self._stats.aggregate(
-                now=now, assignee_ids=assignee_ids, created_from=created_from, created_to=created_to
-            )
-            summary = self._row_to_summary(rows[0] if rows else None)
-            result.append(self._build_team_statistics(team, summary))
-        return result
+        """Одна строка на команду: задачи с её team_id (нули, если задач нет)."""
+        if not teams:
+            return []
+        created_from, created_to = self._resolve_period(query)
+        rows = await self._stats.aggregate(
+            now=self._now(),
+            group_by=Task.team_id,
+            team_ids=[team.id for team in teams],
+            created_from=created_from,
+            created_to=created_to,
+        )
+        rows_by_team = {int(row._mapping["team_id"]): row for row in rows}
+        return [
+            self._build_team_statistics(team, self._row_to_summary(rows_by_team.get(team.id)))
+            for team in teams
+        ]
 
     def _build_team_statistics(self, team: Team, summary: StatisticsSummary) -> TeamStatistics:
         return TeamStatistics(
@@ -304,10 +292,10 @@ class StatisticsService:
             status_breakdown=summary.status_breakdown,
         )
 
-    def _teams_by_user(self, teams: Sequence[Any]) -> dict[int, list[str]]:
+    def _teams_by_user(self, teams: Sequence[Team]) -> dict[int, list[str]]:
+        """Команды каждого пользователя (Team.members уже включает тимлида)."""
         teams_by_user: dict[int, list[str]] = {}
         for team in teams:
-            teams_by_user.setdefault(team.team_lead_id, []).append(team.name)
             for member in team.members:
                 teams_by_user.setdefault(member.id, []).append(team.name)
         return teams_by_user
