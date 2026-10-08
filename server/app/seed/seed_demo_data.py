@@ -36,6 +36,9 @@ seed_admin.py, повторный запуск безопасен), а при с
 меняется вместе с ним, и повторный запуск с новым префиксом создаёт новый
 независимый набор, не трогая старый.
 
+Администратор в системе только один: демо-администратор создаётся, только
+если в базе его ещё нет, иначе для входа используется существующий.
+
 Запуск: python -m app.seed.seed_demo_data
 """
 
@@ -58,6 +61,7 @@ from app.models.user import User, UserStatus
 from app.repositories.role_repository import RoleRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
+from app.repositories.user_repository import UserRepository
 
 logger = get_logger(__name__)
 
@@ -177,7 +181,18 @@ async def seed_demo_data() -> None:
             return task
 
         # --- Пользователи -----------------------------------------------------
-        make_user(_login("admin"), admin_role)
+        # Администратор в системе только один (триггер БД): если он уже есть
+        # (например, из seed_admin.py), демо-администратор не создаётся.
+        users_repo = UserRepository(db)
+        admin_ids = await users_repo.list_ids_by_role_code(RoleCode.ADMIN)
+        if admin_ids:
+            existing_admin = await users_repo.get_by_id(admin_ids[0])
+            admin_login = existing_admin.login if existing_admin is not None else "?"
+            admin_password_hint = "(пароль администратора)"
+        else:
+            admin_login = _login("admin")
+            admin_password_hint = _DEMO_PASSWORD
+            make_user(admin_login, admin_role)
 
         lead_alpha = make_user(_login("lead_alpha"), lead_role)
         lead_lonely = make_user(_login("lead_lonely"), lead_role)
@@ -639,8 +654,8 @@ async def seed_demo_data() -> None:
             _MARKER_TEAM,
             _team_name(_LONELY_TEAM_NAME),
             _team_name(_VOLUME_TEAM_NAME),
-            _login("admin"),
-            _DEMO_PASSWORD,
+            admin_login,
+            admin_password_hint,
         )
 
 

@@ -189,7 +189,8 @@ class UsersWidget(QWidget):
         is_rejected = user is not None and user.status == UserStatus.REJECTED
         self._approve_button.setEnabled(is_pending or is_rejected)
         self._reject_button.setEnabled(is_pending)
-        self._role_button.setEnabled(user is not None)
+        # Администратор в системе один: его роль не меняется, а роль ADMIN не назначается.
+        self._role_button.setEnabled(user is not None and user.role.code != RoleCode.ADMIN)
         self._deactivate_button.setEnabled(user is not None and user.is_active)
         self._reactivate_button.setEnabled(user is not None and not user.is_active)
 
@@ -209,7 +210,7 @@ class UsersWidget(QWidget):
         user = self._selected_user()
         if user is None:
             return
-        roles = list(RoleCode)
+        roles = [role for role in RoleCode if role != RoleCode.ADMIN]
         labels = [ROLE_LABELS[r] for r in roles]
         current_index = roles.index(user.role.code) if user.role.code in roles else 0
         choice, ok = QInputDialog.getItem(

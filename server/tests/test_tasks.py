@@ -733,10 +733,6 @@ async def test_task_events_reach_admins_team_lead_and_previous_assignee(
         db, login="admin_ws_recipients", email="admin_ws_recipients@example.com",
         password="password123", role_code=RoleCode.ADMIN,
     )
-    other_admin = await create_user(
-        db, login="admin2_ws_recipients", email="admin2_ws_recipients@example.com",
-        password="password123", role_code=RoleCode.ADMIN,
-    )
     team_lead = await create_user(
         db, login="tl_ws_recipients", email="tl_ws_recipients@example.com",
         password="password123", role_code=RoleCode.TEAM_LEAD,
@@ -767,11 +763,11 @@ async def test_task_events_reach_admins_team_lead_and_previous_assignee(
     assert created.status_code == 201
     event, recipients = sent[-1]
     assert event == "task.created"
-    assert {admin.id, other_admin.id, team_lead.id, first.id} <= recipients
+    assert {admin.id, team_lead.id, first.id} <= recipients
 
     task_id = created.json()["id"]
     reassigned = await client.patch(f"/tasks/{task_id}", json={"assignee_id": second.id})
     assert reassigned.status_code == 200
     event, recipients = sent[-1]
     assert event == "task.updated"
-    assert {first.id, second.id, team_lead.id, other_admin.id} <= recipients
+    assert {first.id, second.id, team_lead.id, admin.id} <= recipients

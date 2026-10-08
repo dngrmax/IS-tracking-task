@@ -1,9 +1,12 @@
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import RoleCode
-from app.models.user import UserStatus
+from app.models.role import Role
+from app.models.user import User, UserStatus
 from app.websocket.manager import connection_manager
 from tests.conftest import create_team, create_user
 
@@ -95,10 +98,6 @@ async def test_user_changes_are_sent_to_admins_and_user(
         db, login="admin_user_events", email="admin_user_events@example.com",
         password="password123", role_code=RoleCode.ADMIN,
     )
-    other_admin = await create_user(
-        db, login="admin2_user_events", email="admin2_user_events@example.com",
-        password="password123", role_code=RoleCode.ADMIN,
-    )
     worker = await create_user(
         db, login="worker_user_events", email="worker_user_events@example.com",
         password="password123", role_code=RoleCode.WORKER,
@@ -120,7 +119,55 @@ async def test_user_changes_are_sent_to_admins_and_user(
     assert (await client.patch(f"/users/{worker.id}", json={"role_code": "TEAM_LEAD"})).status_code == 200
     event, recipients = sent[-1]
     assert event == "user.updated"
-    assert {admin.id, other_admin.id, worker.id} <= recipients
+    assert {admin.id, worker.id} <= recipients
 
     assert (await client.delete(f"/users/{worker.id}")).status_code == 200
     assert disconnected == [worker.id]
+
+
+async def test_admin_role_cannot_be_assigned(client: AsyncClient, db: AsyncSession) -> None:
+    admin = await create_user(
+        db, login="admin_single", email="admin_single@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    worker = await create_user(
+        db, login="worker_single", email="worker_single@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+
+    await _login(client, admin.login)
+    response = await client.patch(f"/users/{worker.id}", json={"role_code": "ADMIN"})
+
+    assert response.status_code == 409
+    worker_response = await client.get(f"/users/{worker.id}")
+    assert worker_response.json()["role"]["code"] == "WORKER"
+
+
+async def test_database_rejects_second_admin(db: AsyncSession) -> None:
+    await create_user(
+        db, login="admin_first_db", email="admin_first_db@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+
+    with pytest.raises(IntegrityError):
+        await create_user(
+            db, login="admin_second_db", email="admin_second_db@example.com",
+            password="password123", role_code=RoleCode.ADMIN,
+        )
+
+
+async def test_database_rejects_promoting_to_admin(db: AsyncSession) -> None:
+    await create_user(
+        db, login="admin_promote_db", email="admin_promote_db@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    worker = await create_user(
+        db, login="worker_promote_db", email="worker_promote_db@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    admin_role_id = (
+        await db.execute(select(Role.id).where(Role.code == RoleCode.ADMIN.value))
+    ).scalar_one()
+
+    with pytest.raises(IntegrityError):
+        await db.execute(update(User).where(User.id == worker.id).values(role_id=admin_role_id))
