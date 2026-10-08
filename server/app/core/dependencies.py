@@ -38,7 +38,7 @@ def get_user_service(
     db: AsyncSession = Depends(get_db_session),
     manager: ConnectionManager = Depends(get_connection_manager),
 ) -> UserService:
-    return UserService(UserRepository(db), RoleRepository(db), manager)
+    return UserService(UserRepository(db), RoleRepository(db), TeamRepository(db), manager)
 
 
 def get_task_service(

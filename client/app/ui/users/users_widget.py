@@ -152,10 +152,13 @@ class UsersWidget(QWidget):
     def handle_user_event(self, event: UserEvent) -> None:
         self._users[event.user.id] = event.user
         selected = combo_enum_data(self._status_filter, UserStatus)
-        if selected not in (None, event.user.status):
-            return
         with sorting_paused(self._table):
             row = self._find_row(event.user.id)
+            if selected not in (None, event.user.status):
+                # Пользователь перестал подходить под фильтр (например, заявку подтвердили).
+                if row is not None:
+                    self._table.removeRow(row)
+                return
             if row is not None:
                 self._set_row(row, event.user)
             else:
@@ -182,9 +185,12 @@ class UsersWidget(QWidget):
     def _update_action_buttons(self) -> None:
         user = self._selected_user()
         is_pending = user is not None and user.status == UserStatus.PENDING
-        self._approve_button.setEnabled(is_pending)
+        # Отклонённую заявку можно подтвердить повторно.
+        is_rejected = user is not None and user.status == UserStatus.REJECTED
+        self._approve_button.setEnabled(is_pending or is_rejected)
         self._reject_button.setEnabled(is_pending)
-        self._role_button.setEnabled(user is not None)
+        # Администратор в системе один: его роль не меняется, а роль ADMIN не назначается.
+        self._role_button.setEnabled(user is not None and user.role.code != RoleCode.ADMIN)
         self._deactivate_button.setEnabled(user is not None and user.is_active)
         self._reactivate_button.setEnabled(user is not None and not user.is_active)
 
@@ -204,7 +210,7 @@ class UsersWidget(QWidget):
         user = self._selected_user()
         if user is None:
             return
-        roles = list(RoleCode)
+        roles = [role for role in RoleCode if role != RoleCode.ADMIN]
         labels = [ROLE_LABELS[r] for r in roles]
         current_index = roles.index(user.role.code) if user.role.code in roles else 0
         choice, ok = QInputDialog.getItem(

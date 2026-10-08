@@ -8,7 +8,9 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://task_tracker:change_me@localhost:5432/task_tracker"
 
-    jwt_secret: str = "change_me_to_a_long_random_string"
+    # Без значения по умолчанию: секрет задаётся только окружением/.env (п. ТЗ
+    # "Требования к безопасности"), сервер без него не запустится.
+    jwt_secret: str
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
 

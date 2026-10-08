@@ -72,3 +72,33 @@ def test_connection_failure_raises_network_error() -> None:
     with patch.object(client._session, "request", side_effect=requests.exceptions.ConnectionError("refused")):
         with pytest.raises(NetworkError):
             client.get("/health")
+
+
+def test_session_is_persisted_restored_and_cleared(tmp_path) -> None:
+    session_file = tmp_path / "profile" / "session"
+    settings = Settings(
+        api_base_url="http://api.test", ws_base_url="ws://api.test",
+        http_timeout_seconds=5, session_file=session_file,
+    )
+    client = HttpClient(settings)
+    client._session.cookies.set("access_token", "jwt-value", domain="api.test", path="/")
+
+    client.persist_session("access_token")
+    assert session_file.read_text(encoding="utf-8") == "access_token=jwt-value"
+
+    restored = HttpClient(settings)
+    assert restored.restore_session() is True
+    assert restored.cookie_value("access_token") == "jwt-value"
+
+    restored.clear_session()
+    assert not session_file.exists()
+    assert HttpClient(settings).restore_session() is False
+
+
+def test_restore_session_without_file_is_noop(tmp_path) -> None:
+    settings = Settings(
+        api_base_url="http://api.test", ws_base_url="ws://api.test",
+        http_timeout_seconds=5, session_file=tmp_path / "missing",
+    )
+
+    assert HttpClient(settings).restore_session() is False

@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import RoleCode
 from app.models.task import Task
+from app.schemas.statistics import PeriodFilter, PeriodQuery
+from app.services.statistics_service import StatisticsService
 from tests.conftest import create_team, create_user
 
 pytestmark = pytest.mark.asyncio
@@ -110,16 +112,20 @@ async def test_team_lead_sees_only_own_team_statistics(
         db, login="worker_team_b", email="worker_team_b@example.com",
         password="password123", role_code=RoleCode.WORKER,
     )
-    await create_team(db, name="Stats Team A", team_lead_id=lead_a.id, member_ids=(worker_a.id,))
-    await create_team(db, name="Stats Team B", team_lead_id=lead_b.id, member_ids=(worker_b.id,))
+    team_a = await create_team(db, name="Stats Team A", team_lead_id=lead_a.id, member_ids=(worker_a.id,))
+    team_b = await create_team(db, name="Stats Team B", team_lead_id=lead_b.id, member_ids=(worker_b.id,))
 
     await _login(client, lead_a.login)
-    await client.post("/tasks", json={"title": "Team A task", "assignee_id": worker_a.id})
+    await client.post(
+        "/tasks", json={"title": "Team A task", "assignee_id": worker_a.id, "team_id": team_a.id}
+    )
 
     await client.post("/auth/logout")
     await _login(client, lead_b.login)
-    await client.post("/tasks", json={"title": "Team B task 1", "assignee_id": worker_b.id})
-    await client.post("/tasks", json={"title": "Team B task 2", "assignee_id": worker_b.id})
+    for title in ("Team B task 1", "Team B task 2"):
+        await client.post(
+            "/tasks", json={"title": title, "assignee_id": worker_b.id, "team_id": team_b.id}
+        )
 
     await client.post("/auth/logout")
     await _login(client, lead_a.login)
@@ -131,7 +137,8 @@ async def test_team_lead_sees_only_own_team_statistics(
     team_users = await client.get("/statistics/team/users")
     assert team_users.status_code == 200
     logins = {row["login"] for row in team_users.json()}
-    assert logins == {worker_a.login}
+    # Тимлид — участник своей команды, поэтому тоже есть в таблице.
+    assert logins == {worker_a.login, lead_a.login}
 
 
 async def test_team_lead_forbidden_admin_statistics(client: AsyncClient, db: AsyncSession) -> None:
@@ -254,7 +261,7 @@ async def test_admin_gets_global_team_and_user_statistics(
 
     await _login(client, team_lead.login)
     create_response = await client.post(
-        "/tasks", json={"title": "Admin stats task", "assignee_id": worker.id}
+        "/tasks", json={"title": "Admin stats task", "assignee_id": worker.id, "team_id": team.id}
     )
     task_id = create_response.json()["id"]
     done_response = await client.patch(f"/tasks/{task_id}", json={"status_code": "DONE"})
@@ -367,10 +374,10 @@ async def test_cancelled_and_on_time_completion_metrics(
     future_due = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
     on_time_task = await client.post(
         "/tasks",
-        json={"title": "В срок", "assignee_id": worker.id, "due_date": future_due},
+        json={"title": "В срок", "assignee_id": worker.id, "due_date": future_due, "team_id": team.id},
     )
     cancelled_task = await client.post(
-        "/tasks", json={"title": "Отменённая", "assignee_id": worker.id}
+        "/tasks", json={"title": "Отменённая", "assignee_id": worker.id, "team_id": team.id}
     )
     assert on_time_task.status_code == 201 and cancelled_task.status_code == 201
 
@@ -466,3 +473,57 @@ async def test_period_filter_excludes_older_tasks(client: AsyncClient, db: Async
         },
     )
     assert date_from_in_future.status_code == 400
+
+
+async def test_team_statistics_count_tasks_by_team_field(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    admin = await create_user(
+        db, login="admin_team_field_stats", email="admin_team_field_stats@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    lead = await create_user(
+        db, login="tl_team_field_stats", email="tl_team_field_stats@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    worker = await create_user(
+        db, login="worker_team_field_stats", email="worker_team_field_stats@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    team_1 = await create_team(db, name="Field Stats 1", team_lead_id=lead.id, member_ids=(worker.id,))
+    team_2 = await create_team(db, name="Field Stats 2", team_lead_id=lead.id, member_ids=(worker.id,))
+
+    await _login(client, admin.login)
+    await client.post("/tasks", json={"title": "Команда 1", "assignee_id": worker.id, "team_id": team_1.id})
+    await client.post("/tasks", json={"title": "Без команды", "assignee_id": worker.id})
+
+    rows = {row["team_id"]: row for row in (await client.get("/statistics/admin/teams")).json()}
+    # Участник двух команд не учитывается дважды, задача без команды — ни в одной.
+    assert rows[team_1.id]["total_tasks"] == 1
+    assert rows[team_2.id]["total_tasks"] == 0
+
+    await client.post("/auth/logout")
+    await _login(client, lead.login)
+    assert (await client.get("/statistics/team")).json()["total_tasks"] == 1
+
+
+def test_week_boundary_uses_client_utc_offset() -> None:
+    service = StatisticsService(None, None, None)  # type: ignore[arg-type]
+    start, end = service._resolve_period(PeriodQuery(period=PeriodFilter.WEEK, utc_offset_minutes=180))
+
+    assert end is None
+    local_start = start.astimezone(timezone(timedelta(minutes=180)))
+    assert local_start.weekday() == 0
+    assert (local_start.hour, local_start.minute) == (0, 0)
+
+
+async def test_utc_offset_is_validated(client: AsyncClient, db: AsyncSession) -> None:
+    worker = await create_user(
+        db, login="worker_bad_offset", email="worker_bad_offset@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+
+    await _login(client, worker.login)
+    response = await client.get("/statistics/me", params={"period": "WEEK", "utc_offset_minutes": 10000})
+
+    assert response.status_code == 422

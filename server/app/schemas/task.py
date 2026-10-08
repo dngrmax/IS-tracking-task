@@ -16,6 +16,15 @@ class TaskStatusRead(BaseModel):
     is_final: bool
 
 
+def _validate_title(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Название задачи не может быть пустым")
+    if len(value) > 200:
+        raise ValueError("Название задачи не должно превышать 200 символов")
+    return value
+
+
 class TaskCreate(BaseModel):
     title: str
     description: str | None = None
@@ -26,12 +35,7 @@ class TaskCreate(BaseModel):
     @field_validator("title")
     @classmethod
     def title_must_not_be_blank(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Название задачи не может быть пустым")
-        if len(value) > 200:
-            raise ValueError("Название задачи не должно превышать 200 символов")
-        return value
+        return _validate_title(value)
 
 
 class TaskUpdate(BaseModel):
@@ -48,6 +52,11 @@ class TaskUpdate(BaseModel):
     due_date: datetime | None = None
     status_code: TaskStatusCode | None = None
     team_id: int | None = None
+
+    @field_validator("title")
+    @classmethod
+    def title_must_not_be_blank(cls, value: str | None) -> str | None:
+        return None if value is None else _validate_title(value)
 
 
 class TaskRead(BaseModel):

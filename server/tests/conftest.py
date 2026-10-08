@@ -1,6 +1,11 @@
+import os
 from collections.abc import AsyncGenerator
 
 import pytest_asyncio
+
+# Settings читаются при импорте app — секрет обязан быть задан до этого.
+os.environ.setdefault("JWT_SECRET", "test-secret")
+
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -17,7 +22,9 @@ from app.models.team import Team
 from app.models.team_membership import TeamMembership
 from app.models.user import User, UserStatus
 
-TEST_DATABASE_URL = "postgresql+asyncpg://task_tracker:change_me@localhost:5432/task_tracker_test"
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+asyncpg://task_tracker:change_me@localhost:5432/task_tracker_test"
+)
 
 engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
 TestSessionFactory = async_sessionmaker(bind=engine, expire_on_commit=False)

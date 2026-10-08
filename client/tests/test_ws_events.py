@@ -56,3 +56,10 @@ def test_parse_event_returns_none_for_unknown_event_name() -> None:
 def test_parse_event_returns_none_for_malformed_message() -> None:
     assert parse_event({"event": "task.created"}) is None
     assert parse_event({}) is None
+
+
+def test_parse_event_recognizes_user_updated_event() -> None:
+    message = {"event": "user.updated", "data": USER_MESSAGE["data"]}
+    event = parse_event(message)
+    assert isinstance(event, UserEvent)
+    assert event.name == "user.updated"

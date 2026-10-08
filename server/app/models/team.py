@@ -11,7 +11,10 @@ if TYPE_CHECKING:
 
 
 class Team(Base):
-    """Команда сотрудников. У каждой команды ровно один тимлид (team_lead_id)."""
+    """Команда сотрудников. У каждой команды ровно один тимлид (team_lead_id),
+
+    который автоматически входит в её состав (см. members).
+    """
 
     __tablename__ = "teams"
 
@@ -26,5 +29,11 @@ class Team(Base):
 
     @property
     def members(self) -> list["User"]:
-        """Участники команды (через team_memberships) — удобный доступ для схем ответа."""
-        return [membership.user for membership in self.memberships]
+        """Участники команды: тимлид (первым) + записи team_memberships.
+
+        Тимлид автоматически считается участником своей команды — строки в
+        team_memberships для него не создаётся, иначе при смене тимлида
+        пришлось бы синхронизировать членство.
+        """
+        others = [m.user for m in self.memberships if m.user_id != self.team_lead_id]
+        return [self.team_lead, *others]

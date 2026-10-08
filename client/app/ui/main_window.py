@@ -8,7 +8,16 @@ UsersWidget) — сам WebSocketClient ничего не знает про QWid
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.api.auth_api import SESSION_COOKIE_NAME
 from app.core.app_context import AppContext
@@ -21,6 +30,7 @@ from app.ui.teams.my_team_widget import MyTeamWidget
 from app.ui.teams.teams_widget import TeamsWidget
 from app.ui.theme import set_tone
 from app.ui.users.users_widget import UsersWidget
+from app.websocket.events import UserEvent
 from app.workers.network_worker import run_async
 
 
@@ -100,8 +110,7 @@ class MainWindow(QMainWindow):
         ws.connection_error.connect(self._on_ws_connection_error)
         ws.task_event.connect(self._tasks_widget.handle_task_event)
         ws.task_event.connect(self._on_task_event_for_statistics)
-        if self._users_widget is not None:
-            ws.user_event.connect(self._users_widget.handle_user_event)
+        ws.user_event.connect(self._on_user_event)
 
     def _on_task_event_for_statistics(self, _event: object) -> None:
         """Раздел 16 требований: WS-событие о задаче не несёт готовую статистику,
@@ -110,6 +119,24 @@ class MainWindow(QMainWindow):
         (StatisticsWidget.refresh) — без дублирования расчётов на клиенте.
         """
         self._statistics_widget.on_tasks_changed()
+
+    def _on_user_event(self, event: UserEvent) -> None:
+        if self._users_widget is not None:
+            self._users_widget.handle_user_event(event)
+        if event.user.id != self._user.id:
+            return
+        if not event.user.is_active:
+            message = "Ваша учётная запись деактивирована администратором."
+        elif event.user.role.code != self._user.role.code:
+            message = (
+                f"Администратор изменил вашу роль на «{event.user.role.name}». "
+                "Войдите снова, чтобы продолжить работу."
+            )
+        else:
+            return
+        # Набор вкладок и прав зависит от роли — проще и надёжнее перелогиниться.
+        QMessageBox.information(self, "Учётная запись изменена", message)
+        self._on_logout()
 
     def _on_ws_connected(self) -> None:
         self._connection_label.setText("Соединение: подключено")
@@ -128,7 +155,26 @@ class MainWindow(QMainWindow):
         if token is not None:
             self._context.ws_client.start(token)
 
+    def _disconnect_websocket(self) -> None:
+        """События, пришедшие во время выхода, уже не должны запускать запросы:
+        cookie вот-вот будет очищена, и они закончились бы ошибкой 401.
+        """
+        ws = self._context.ws_client
+        for signal, slot in (
+            (ws.connected, self._on_ws_connected),
+            (ws.disconnected, self._on_ws_disconnected),
+            (ws.connection_error, self._on_ws_connection_error),
+            (ws.task_event, self._tasks_widget.handle_task_event),
+            (ws.task_event, self._on_task_event_for_statistics),
+            (ws.user_event, self._on_user_event),
+        ):
+            try:
+                signal.disconnect(slot)
+            except (RuntimeError, TypeError):
+                pass  # уже отключено
+
     def _on_logout(self) -> None:
+        self._disconnect_websocket()
         self.setEnabled(False)
         run_async(
             self._context.thread_pool,

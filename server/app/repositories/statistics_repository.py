@@ -26,6 +26,7 @@ class StatisticsRepository:
         now: datetime,
         group_by: ColumnElement[int] | None = None,
         assignee_ids: list[int] | None = None,
+        team_ids: list[int] | None = None,
         created_from: datetime | None = None,
         created_to: datetime | None = None,
     ) -> Sequence[Row[Any]]:
@@ -105,6 +106,8 @@ class StatisticsRepository:
 
         if assignee_ids is not None:
             query = query.where(Task.assignee_id.in_(assignee_ids))
+        if team_ids is not None:
+            query = query.where(Task.team_id.in_(team_ids))
         if created_from is not None:
             query = query.where(Task.created_at >= created_from)
         if created_to is not None:

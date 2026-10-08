@@ -37,6 +37,18 @@ class ConnectionManager:
                     self._connections.pop(user_id, None)
         logger.info("WebSocket отключён: user_id=%s", user_id)
 
+    async def disconnect_user(self, user_id: int, code: int = 4403) -> None:
+        """Принудительно закрыть все соединения пользователя (деактивация)."""
+        async with self._lock:
+            sockets = self._connections.pop(user_id, set())
+        for websocket in sockets:
+            try:
+                await websocket.close(code=code, reason="Учётная запись деактивирована")
+            except Exception:
+                logger.debug("Соединение user_id=%s уже закрыто", user_id)
+        if sockets:
+            logger.info("WebSocket принудительно отключён: user_id=%s", user_id)
+
     async def send_to_user(self, user_id: int, message: dict[str, Any]) -> None:
         await self.send_to_users([user_id], message)
 

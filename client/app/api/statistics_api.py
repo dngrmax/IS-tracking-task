@@ -133,9 +133,18 @@ class StatisticsApi:
 def _params(
     period: PeriodFilter, date_from: datetime | None, date_to: datetime | None
 ) -> dict[str, str]:
-    params = {"period": period.value}
+    params = {"period": period.value, "utc_offset_minutes": str(_local_utc_offset_minutes())}
     if date_from is not None:
         params["date_from"] = date_from.isoformat()
     if date_to is not None:
         params["date_to"] = date_to.isoformat()
     return params
+
+
+def _local_utc_offset_minutes() -> int:
+    """Смещение часового пояса компьютера: сервер считает начало "текущей
+
+    недели/месяца" по местному времени пользователя.
+    """
+    offset = datetime.now().astimezone().utcoffset()
+    return int(offset.total_seconds() // 60) if offset is not None else 0

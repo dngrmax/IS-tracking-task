@@ -2,7 +2,8 @@
 
 Запуск: python -m app.seed.seed_admin
 
-Идемпотентен: если пользователь с заданным ADMIN_LOGIN или ADMIN_EMAIL уже
+Идемпотентен: если администратор уже есть (любой — в системе он может быть
+только один) или пользователь с заданным ADMIN_LOGIN или ADMIN_EMAIL уже
 существует, повторный запуск ничего не меняет и не создаёт дубликатов.
 """
 
@@ -25,7 +26,12 @@ async def seed_admin() -> None:
         users = UserRepository(db)
         roles = RoleRepository(db)
 
-        existing = await users.get_by_login(settings.admin_login)
+        admin_ids = await users.list_ids_by_role_code(RoleCode.ADMIN)
+        if admin_ids:
+            logger.info("Администратор уже существует (id=%s), пропускаем seed", admin_ids[0])
+            return
+
+        existing =await users.get_by_login(settings.admin_login)
         if existing is None:
             existing = await users.get_by_email(settings.admin_email)
 
