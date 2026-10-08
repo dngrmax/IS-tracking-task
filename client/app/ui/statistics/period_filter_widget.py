@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta
 
 from PySide6.QtCore import QDate, Signal
 from PySide6.QtWidgets import QComboBox, QDateEdit, QHBoxLayout, QLabel, QWidget
@@ -79,16 +79,17 @@ class PeriodFilterWidget(QWidget):
         return combo_enum_data(self._period_combo, PeriodFilter) or PeriodFilter.ALL_TIME
 
     def date_from(self) -> datetime | None:
+        """Начало выбранного дня по местному времени (с часовым поясом)."""
         if self.period() != PeriodFilter.CUSTOM:
             return None
-        return datetime.combine(self._date_from.date().toPython(), time.min, tzinfo=timezone.utc)
+        return datetime.combine(self._date_from.date().toPython(), time.min).astimezone()
 
     def date_to(self) -> datetime | None:
         """Конец выбранного дня (включительно) — сервер фильтрует created_at < date_to,
 
-        поэтому граница ставится на полночь следующего дня.
+        поэтому граница ставится на местную полночь следующего дня.
         """
         if self.period() != PeriodFilter.CUSTOM:
             return None
         next_day = self._date_to.date().toPython() + timedelta(days=1)
-        return datetime.combine(next_day, time.min, tzinfo=timezone.utc)
+        return datetime.combine(next_day, time.min).astimezone()
