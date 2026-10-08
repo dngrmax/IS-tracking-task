@@ -146,21 +146,26 @@ ORM-модели никогда не отдаются напрямую как о
 `StatisticsRepository` —
 каждый принимает `AsyncSession` в конструкторе и предоставляет узкий набор методов (`get_by_id`,
 `list_all`, `list_tasks(...)`, `add`, `commit`, `refresh` и т.п.). `TeamRepository` дополнительно
-отвечает за членство (`add_membership`/`remove_membership`/`get_membership`) и за два запроса,
-которыми пользуется `TaskService` для определения зоны ответственности тимлида:
-`list_member_user_ids_for_lead(lead_id)` и `is_user_managed_by(lead_id, user_id)`.
+отвечает за членство (`add_membership`/`remove_membership`/`get_membership`, `is_member` —
+тимлид считается участником своей команды) и за запросы, которыми пользуется `TaskService`
+для определения зоны ответственности тимлида: `list_led_team_ids(lead_id)`,
+`list_member_user_ids_for_lead(lead_id)` и `get_lead_id(team_id)`.
 
 ### Services (`app/services`)
 - `AuthService` — регистрация, аутентификация (проверка пароля и статуса пользователя),
   выпуск JWT, получение текущего пользователя по токену.
 - `UserService` — административные операции: список пользователей, список ожидающих
-  подтверждения, подтверждение/отклонение регистрации, обновление роли/активности.
+  подтверждения, подтверждение/отклонение регистрации (отклонённую заявку можно подтвердить
+  повторно), обновление роли/активности. Запрещает менять собственную роль, деактивировать
+  себя, понижать и деактивировать тимлида, пока он руководит командами (409).
 - `TeamService` — создание/переименование команды, назначение и смена тимлида (обязательно
-  пользователь с ролью `TEAM_LEAD`), добавление/удаление участников, видимость команд
-  (ADMIN — все, TEAM_LEAD — только свои).
-- `TaskService` — создание/чтение/обновление/удаление задач с учётом роли и зоны
-  ответственности (кто кого видит и может редактировать — через `TeamRepository`), контроль
-  workflow статуса.
+  пользователь с ролью `TEAM_LEAD`; он автоматически входит в состав команды и не может быть
+  исключён), добавление/удаление участников, видимость команд (ADMIN — все, TEAM_LEAD — только
+  свои). При удалении команды её задачи остаются "без команды" (`ON DELETE SET NULL`).
+- `TaskService` — создание/чтение/обновление/удаление задач. Права определяются командой
+  задачи (`team_id`): ADMIN управляет любой задачей, TEAM_LEAD — задачами руководимых команд и
+  созданными им, исполнитель любой роли меняет статус и описание своей задачи. Исполнитель
+  задачи с командой обязан состоять в этой команде.
 - `StatisticsService` — статистика выполнения задач по ролям (свои задачи/команда
   тимлида/вся система для ADMIN), разрешение фильтра периода в границы дат, агрегирование через
   `StatisticsRepository` и сборка DTO. Подробности — в `STATISTICS.md`.
@@ -179,7 +184,8 @@ FastAPI dependency-функции, которые вручную собираю�
 
 ### Конфигурация (`app/core/config.py`)
 `Settings` (Pydantic Settings) читает `.env`/переменные окружения: `DATABASE_URL`, `JWT_SECRET`,
-`JWT_EXPIRE_MINUTES`, параметры cookie, данные seed-администратора.
+`JWT_EXPIRE_MINUTES`, параметры cookie, данные seed-администратора. `JWT_SECRET` значения по
+умолчанию не имеет — без него сервер не запустится.
 
 ### Security (`app/core/security.py`)
 - `hash_password`/`verify_password` — bcrypt.
@@ -214,10 +220,12 @@ FastAPI dependency-функции, которые вручную собираю�
   (два разных FK на одну таблицу, поэтому у `Task` два разных `relationship` с явным
   `foreign_keys`).
 - `tasks.status_id → task_statuses.id`.
+- `tasks.team_id → teams.id` (`ON DELETE SET NULL`): команда задачи, необязательна.
 
-Видимость и права тимлида над задачами сотрудника определяются не отдельным полем, а через
-`team_memberships`: сотрудник "принадлежит" тимлиду, если состоит в команде, которой этот тимлид
-руководит (`TeamRepository.is_user_managed_by`/`list_member_user_ids_for_lead`).
+Видимость и права тимлида над задачей определяются её командой (`tasks.team_id`): тимлид
+управляет задачами команд, которыми руководит (`teams.team_lead_id`), а также задачами, которые
+создал сам; задачу, назначенную ему, видит как исполнитель. Тимлид считается участником своей
+команды без отдельной строки в `team_memberships`.
 
 ### Ограничения
 - `UNIQUE(users.email)`, `UNIQUE(users.login)` — уникальность на уровне БД, а не только в
@@ -278,7 +286,8 @@ POST /auth/register
 
 Администратор просматривает GET /users/pending
    → POST /users/{id}/approve  (или /reject)
-   → пользователю отправляется user.registration_approved / user.registration_rejected
+   → всем админам отправляется user.registration_approved / user.registration_rejected
+     (сам пользователь до подтверждения войти не может — результат он узнаёт при входе)
 
 POST /auth/login (только для APPROVED и is_active пользователей)
    → AuthService проверяет пароль (bcrypt) и статус
@@ -315,19 +324,23 @@ JWT никогда не передаётся в query string и не сохра�
 
   | Событие                          | Кто получает                                   |
   |-----------------------------------|--------------------------------------------------|
-  | `task.created`                    | исполнитель и создатель задачи                    |
-  | `task.updated`                    | исполнитель и создатель задачи                    |
-  | `task.status_changed`             | исполнитель и создатель задачи                    |
-  | `task.deleted`                    | исполнитель и создатель задачи                    |
+  | `task.created`                    | исполнитель, создатель, тимлид команды задачи, все ADMIN |
+  | `task.updated`                    | то же + прежние исполнитель и тимлид команды     |
+  | `task.status_changed`             | то же, что `task.updated`                         |
+  | `task.deleted`                    | исполнитель, создатель, тимлид команды задачи, все ADMIN |
   | `user.registration_pending`       | все пользователи с ролью ADMIN                    |
-  | `user.registration_approved`      | сам пользователь, чья регистрация подтверждена     |
-  | `user.registration_rejected`      | сам пользователь, чья регистрация отклонена        |
+  | `user.registration_approved`      | все пользователи с ролью ADMIN                    |
+  | `user.registration_rejected`      | все пользователи с ролью ADMIN                    |
+  | `user.updated`                    | все ADMIN и сам пользователь (смена роли/активности) |
 
   Формат сообщения: `{"event": "task.status_changed", "data": {"task": {...TaskRead...}}}`
   (типизировано в `app/schemas/ws.py`, сериализуется `model_dump(mode="json")`).
 - **Рассылка**: `TaskService`/`UserService` формируют типизированное pydantic-событие и вызывают
   `ConnectionManager.send_to_user(...)` / `send_to_users(...)` — сам `ConnectionManager` не знает
   ничего про роли и бизнес-правила, только доставляет сообщения по списку `user_id`.
+- **Деактивация**: `UserService` после деактивации вызывает `ConnectionManager.disconnect_user`,
+  который закрывает все сокеты пользователя кодом `4403`; переподключение не пройдёт —
+  `get_current_user` отклоняет неактивных.
 - **Отключение**: `WebSocketDisconnect` (или любая другая ошибка сокета) ловится в
   `websocket_endpoint`, вызывается `ConnectionManager.disconnect(...)`, которая убирает сокет
   из реестра (и очищает пустые записи пользователей) — утечек соединений не остаётся.
@@ -355,7 +368,8 @@ HTTP request (например, POST /tasks)
   Create (`POST` — название + `team_lead_id`, лидом может быть только пользователь с ролью
   `TEAM_LEAD`), Read (`GET`/`GET /{id}`), Update (`PATCH` — переименование и/или смена лида),
   Delete (`DELETE`), плюс управление составом: `POST /{id}/members` и
-  `DELETE /{id}/members/{user_id}` (тоже только ADMIN).
+  `DELETE /{id}/members/{user_id}` (тоже только ADMIN). Тимлид входит в `members`
+  автоматически; при удалении команды задачи получают `team_id = NULL`.
 - **Пользователи** (`/users`, только ADMIN): Read (`GET`/`GET /{id}`/`GET /pending`),
   Update (`PATCH` — роль/активность, `POST /approve`/`POST /reject` — решение по
   регистрации), Delete (`DELETE` — деактивация: задачи, созданные/назначенные пользователю,
@@ -463,7 +477,7 @@ pytest
 | `GET /users/pending`          | ADMIN                      | список ожидающих подтверждения                  |
 | `GET /users/{id}`             | ADMIN                      | карточка пользователя                           |
 | `PATCH /users/{id}`           | ADMIN                      | смена роли / активности                          |
-| `POST /users/{id}/approve`    | ADMIN                      | подтвердить регистрацию                         |
+| `POST /users/{id}/approve`    | ADMIN                      | подтвердить регистрацию (в т.ч. отклонённую)    |
 | `POST /users/{id}/reject`     | ADMIN                      | отклонить регистрацию                           |
 | `DELETE /users/{id}`          | ADMIN                      | деактивировать пользователя                     |
 | `POST /users/{id}/reactivate` | ADMIN                      | активировать ранее деактивированного пользователя |
@@ -480,8 +494,10 @@ pytest
 | `PATCH /tasks/{id}`           | авторизован (по доступу)    | обновление задачи / статуса                      |
 | `DELETE /tasks/{id}`          | TEAM_LEAD, ADMIN            | удалить задачу                                  |
 | `GET /statistics/me`          | авторизован                 | статистика собственных задач                     |
-| `GET /statistics/team`        | TEAM_LEAD                   | сводная статистика своей команды                  |
-| `GET /statistics/team/users`  | TEAM_LEAD                   | статистика по каждому сотруднику своей команды     |
+| `GET /statistics/me/teams`    | авторизован                 | свои задачи в разрезе своих команд                |
+| `GET /statistics/team`        | TEAM_LEAD                   | сводная статистика руководимых команд             |
+| `GET /statistics/team/teams`  | TEAM_LEAD                   | статистика по каждой руководимой команде          |
+| `GET /statistics/team/users`  | TEAM_LEAD                   | статистика по каждому участнику руководимых команд |
 | `GET /statistics/admin`       | ADMIN                       | сводная статистика по всей системе                 |
 | `GET /statistics/admin/teams` | ADMIN                       | статистика по каждой команде                        |
 | `GET /statistics/admin/users` | ADMIN                       | статистика по каждому пользователю                   |
@@ -490,7 +506,8 @@ pytest
 
 Все маршруты `/statistics/*` принимают общие query-параметры `period`
 (`ALL_TIME`/`WEEK`/`MONTH`/`CUSTOM`, по умолчанию `ALL_TIME`) и, для `CUSTOM`,
-`date_from`/`date_to`. Подробности расчёта и архитектура — в `STATISTICS.md`.
+`date_from`/`date_to`, а также `utc_offset_minutes` — смещение часового пояса клиента для
+границ "текущей недели/месяца". Подробности расчёта и архитектура — в `STATISTICS.md`.
 
 ---
 
