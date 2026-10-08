@@ -15,7 +15,12 @@ from app.models.dto import JsonObject, TaskDto, UserDto
 
 TASK_EVENT_NAMES = frozenset({"task.created", "task.updated", "task.status_changed", "task.deleted"})
 USER_EVENT_NAMES = frozenset(
-    {"user.registration_pending", "user.registration_approved", "user.registration_rejected"}
+    {
+        "user.registration_pending",
+        "user.registration_approved",
+        "user.registration_rejected",
+        "user.updated",
+    }
 )
 
 
