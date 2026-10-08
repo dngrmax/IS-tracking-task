@@ -3,9 +3,14 @@
 пароль уходит в теле POST /auth/login и никогда не сохраняется клиентом:
 сервер отвечает установкой HttpOnly cookie с JWT, клиент лишь переносит
 эту cookie в следующих запросах через HttpClient.
+
+Внизу окна показан адрес сервера, к которому выполняется вход; кнопка
+«Изменить…» открывает окно «Подключение к серверу» (через AppController).
 """
 
 from __future__ import annotations
+
+from urllib.parse import urlsplit
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
@@ -19,9 +24,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.app_context import AppContext
-from app.core.exceptions import ApiError
+from app.core.exceptions import ApiError, NetworkError
 from app.models.dto import UserDto
 from app.models.requests import LoginRequest
+from app.ui.theme import set_tone
 from app.utils.errors import humanize_error
 from app.workers.network_worker import run_async
 
@@ -29,6 +35,7 @@ from app.workers.network_worker import run_async
 class LoginWindow(QWidget):
     login_succeeded = Signal(object)  # UserDto
     register_requested = Signal()
+    server_change_requested = Signal()
 
     def __init__(self, context: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -68,11 +75,25 @@ class LoginWindow(QWidget):
         buttons_row.addStretch()
         buttons_row.addWidget(self._login_button)
 
+        server_url = self._context.settings.api_base_url
+        self._server_label = QLabel(f"Сервер: {_server_display(server_url)}")
+        self._server_label.setToolTip(server_url)
+        set_tone(self._server_label, "muted")
+
+        self._change_server_button = QPushButton("Изменить…")
+        self._change_server_button.clicked.connect(self.server_change_requested.emit)
+
+        server_row = QHBoxLayout()
+        server_row.addWidget(self._server_label)
+        server_row.addStretch()
+        server_row.addWidget(self._change_server_button)
+
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("<h2>Учёт выполнения задач</h2>"))
         layout.addLayout(form)
         layout.addWidget(self._error_label)
         layout.addLayout(buttons_row)
+        layout.addLayout(server_row)
 
     def _on_submit(self) -> None:
         login = self._login_edit.text().strip()
@@ -101,14 +122,26 @@ class LoginWindow(QWidget):
         self._set_busy(False)
         if isinstance(exc, ApiError) and exc.status_code == 403:
             self._show_error(exc.detail)
+        elif isinstance(exc, NetworkError):
+            self._show_error(
+                "Нет соединения с сервером. Проверьте, что сервер запущен и адрес указан "
+                "верно (кнопка «Изменить…»)."
+            )
         else:
             self._show_error(humanize_error(exc))
 
     def _set_busy(self, busy: bool) -> None:
         self._login_button.setEnabled(not busy)
         self._register_button.setEnabled(not busy)
+        self._change_server_button.setEnabled(not busy)
         self._login_button.setText("Выполняется вход..." if busy else "Войти")
 
     def _show_error(self, message: str) -> None:
         self._error_label.setText(message)
         self._error_label.show()
+
+
+def _server_display(api_url: str) -> str:
+    """host:port для строки «Сервер:»; https явно помечается схемой."""
+    parts = urlsplit(api_url)
+    return api_url if parts.scheme == "https" else parts.netloc

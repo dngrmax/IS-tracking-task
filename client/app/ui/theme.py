@@ -66,6 +66,7 @@ QLabel[tone="error"] {{ color: {danger}; }}
 QLabel[tone="success"] {{ color: {success}; }}
 QLabel[tone="warn"] {{ color: {warning}; }}
 QLabel[tone="ok"] {{ color: {success}; }}
+QLabel[tone="muted"] {{ color: {text_secondary}; }}
 
 QFrame[tone="accent-fill"] {{ background-color: {accent}; border-radius: 4px; }}
 QFrame[tone="danger-fill"] {{ background-color: {danger}; border-radius: 4px; }}
@@ -248,7 +249,7 @@ def apply_theme(app: QApplication) -> None:
 
 
 def set_tone(widget: QWidget, tone: str) -> None:
-    """Задаёт/меняет свойство "tone" (error/success/warn/ok) у виджета.
+    """Задаёт/меняет свойство "tone" (error/success/warn/ok/muted) у виджета.
 
     Обычный setProperty после первого показа виджета сам по себе не
     обновляет уже применённый стиль — нужно принудительно переприменить его.

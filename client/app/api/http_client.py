@@ -2,17 +2,21 @@
 
 Отвечает за base URL, cookies (JWT-сессия хранится сервером в HttpOnly
 cookie — клиент только переносит её между запросами через requests.Session,
-никогда не читает и не сохраняет сам токен), таймауты, JSON и единообразную
+не разбирает сам токен; чтобы сессия переживала перезапуск приложения, значение
+cookie сохраняется в файл в профиле пользователя — см. persist_session), таймауты, JSON и единообразную
 обработку ошибок. Все API-сервисы (AuthApi, TasksApi, UsersApi) работают
 только через этот класс — ни один UI-файл не создаёт свой HTTP-клиент.
 """
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import requests
 
 from app.core.config import Settings
 from app.core.exceptions import ApiError, NetworkError
+from app.utils.files import restrict_to_owner
 
 JsonValue = object
 
@@ -22,6 +26,7 @@ class HttpClient:
         self._base_url = settings.api_base_url
         self._timeout = settings.http_timeout_seconds
         self._session = requests.Session()
+        self._session_file = settings.session_file
 
     def get(self, path: str, params: dict[str, str] | None = None) -> JsonValue:
         return self._request("GET", path, params=params)
@@ -45,6 +50,29 @@ class HttpClient:
 
     def clear_session(self) -> None:
         self._session.cookies.clear()
+        if self._session_file is not None:
+            self._session_file.unlink(missing_ok=True)
+
+    def persist_session(self, cookie_name: str) -> None:
+        """Сохраняет cookie сессии в файл, доступный только текущему пользователю ОС."""
+        value = self._session.cookies.get(cookie_name)
+        if self._session_file is None or value is None:
+            return
+        self._session_file.parent.mkdir(parents=True, exist_ok=True)
+        self._session_file.write_text(f"{cookie_name}={value}", encoding="utf-8")
+        restrict_to_owner(self._session_file)
+
+    def restore_session(self) -> bool:
+        """Подставляет сохранённую cookie в сессию. True — если она была."""
+        if self._session_file is None or not self._session_file.is_file():
+            return False
+        name, _, value = self._session_file.read_text(encoding="utf-8").strip().partition("=")
+        if not name or not value:
+            return False
+        # Тот же домен, что у cookie из Set-Cookie, — иначе после повторного входа
+        # в jar окажутся две cookie с одним именем.
+        self._session.cookies.set(name, value, domain=urlparse(self._base_url).hostname or "", path="/")
+        return True
 
     def _request(
         self,

@@ -12,9 +12,10 @@ SESSION_COOKIE_NAME = "access_token"
 class AuthApi:
     """Регистрация, вход, выход, текущий пользователь.
 
-    JWT никогда не читается и не хранится клиентом напрямую — он приходит
-    и уходит через HttpOnly cookie, которой управляет requests.Session
-    внутри HttpClient.
+    JWT не разбирается клиентом — он приходит и уходит через HttpOnly
+    cookie, которой управляет requests.Session внутри HttpClient. После
+    входа значение cookie сохраняется в файл, чтобы восстановить сессию
+    при следующем запуске; выход удаляет этот файл.
     """
 
     def __init__(self, http_client: HttpClient) -> None:
@@ -26,11 +27,15 @@ class AuthApi:
 
     def login(self, request: LoginRequest) -> UserDto:
         body = cast(JsonObject, self._http.post("/auth/login", request.to_dict()))
+        self._http.persist_session(SESSION_COOKIE_NAME)
         return UserDto.from_dict(body)
 
     def logout(self) -> None:
-        self._http.post("/auth/logout")
-        self._http.clear_session()
+        try:
+            self._http.post("/auth/logout")
+        finally:
+            # Даже если сервер недоступен, локальная сессия должна быть забыта.
+            self._http.clear_session()
 
     def me(self) -> UserDto:
         body = cast(JsonObject, self._http.get("/auth/me"))
