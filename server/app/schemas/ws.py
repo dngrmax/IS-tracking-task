@@ -49,6 +49,13 @@ class UserRegistrationRejectedEvent(BaseModel):
     data: UserEventData
 
 
+class UserUpdatedEvent(BaseModel):
+    """Изменение роли или активности учётной записи администратором."""
+
+    event: Literal["user.updated"] = "user.updated"
+    data: UserEventData
+
+
 WSEvent = (
     TaskCreatedEvent
     | TaskUpdatedEvent
@@ -57,4 +64,5 @@ WSEvent = (
     | UserRegistrationPendingEvent
     | UserRegistrationApprovedEvent
     | UserRegistrationRejectedEvent
+    | UserUpdatedEvent
 )
