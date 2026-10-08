@@ -45,6 +45,10 @@ class TasksWidget(QWidget):
         self._context = context
         self._current_user = current_user
         self._tasks: dict[int, TaskDto] = {}
+        # Команды, которыми руководит текущий тимлид (None — ещё не загружены):
+        # нужны, чтобы понять, видна ли ему задача из WS-события и может ли он
+        # её редактировать.
+        self._led_team_ids: frozenset[int] | None = None
         self._build_ui()
         self._load_team_options()
         self.refresh()
@@ -97,9 +101,9 @@ class TasksWidget(QWidget):
 
     def _load_team_options(self) -> None:
         loader = (
-            self._context.teams_api.list_my_teams
-            if self._current_user.role.code == RoleCode.WORKER
-            else self._context.teams_api.list_teams
+            self._context.teams_api.list_teams
+            if self._current_user.role.code == RoleCode.ADMIN
+            else self._context.teams_api.list_my_teams
         )
         run_async(
             self._context.thread_pool, loader, self._on_team_options_loaded, self._on_team_options_load_failed
@@ -107,6 +111,9 @@ class TasksWidget(QWidget):
 
     def _on_team_options_loaded(self, result: object) -> None:
         teams = result if isinstance(result, list) else []
+        self._led_team_ids = frozenset(
+            team.id for team in teams if team.team_lead.id == self._current_user.id
+        )
         for team in teams:
             self._team_filter.addItem(team.name, team.id)
 
@@ -173,7 +180,24 @@ class TasksWidget(QWidget):
         team_ok = team_selected is None or (task.team is not None and task.team.id == team_selected)
         return status_ok and team_ok
 
+    def _is_visible(self, task: TaskDto) -> bool:
+        """Повторяет правило сервера (TaskService.list_tasks): после
+        переназначения или смены команды задача может перестать быть видна.
+        """
+        role = self._current_user.role.code
+        user_id = self._current_user.id
+        if role == RoleCode.ADMIN or task.assignee.id == user_id:
+            return True
+        if role != RoleCode.TEAM_LEAD:
+            return False
+        if task.creator.id == user_id or self._led_team_ids is None:
+            return True
+        return task.team is not None and task.team.id in self._led_team_ids
+
     def upsert_task(self, task: TaskDto) -> None:
+        if not self._is_visible(task):
+            self.remove_task(task.id)
+            return
         self._tasks[task.id] = task
         with sorting_paused(self._table):
             row = self._find_row(task.id)
@@ -211,7 +235,9 @@ class TasksWidget(QWidget):
         task = self._selected_task()
         if task is None:
             return
-        dialog = TaskFormDialog(self._context, self._current_user, task, self)
+        dialog = TaskFormDialog(
+            self._context, self._current_user, task, self._led_team_ids or frozenset(), self
+        )
         dialog.exec()
         if dialog.deleted_task_id is not None:
             self.remove_task(dialog.deleted_task_id)
@@ -219,7 +245,7 @@ class TasksWidget(QWidget):
             self.upsert_task(dialog.result_task)
 
     def _on_create(self) -> None:
-        dialog = TaskFormDialog(self._context, self._current_user, None, self)
+        dialog = TaskFormDialog(self._context, self._current_user, None, parent=self)
         dialog.exec()
         if dialog.result_task is not None:
             self.upsert_task(dialog.result_task)

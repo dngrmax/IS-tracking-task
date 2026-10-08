@@ -1,7 +1,7 @@
 """Просмотр своей команды для WORKER и TEAM_LEAD (только чтение).
 
-Слева — команды текущего пользователя (для WORKER — те, где он участник,
-для TEAM_LEAD — те, которыми он руководит), справа — состав выбранной
+Слева — команды, в которых состоит текущий пользователь (тимлид
+автоматически состоит в командах, которыми руководит), справа — состав выбранной
 команды. Никакого управления (создание/удаление команды, добавление и
 удаление участников) здесь нет — это исключительно ADMIN-функциональность,
 см. teams_widget.py/TeamsWidget.
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.app_context import AppContext
-from app.models.dto import RoleCode, TeamDto, UserDto
+from app.models.dto import TeamDto, UserDto
 from app.utils.errors import humanize_error
 from app.utils.qt_helpers import SortableTableItem, sorting_paused
 from app.workers.network_worker import run_async
@@ -89,12 +89,12 @@ class MyTeamWidget(QWidget):
         layout.addLayout(right, stretch=1)
 
     def refresh(self) -> None:
-        loader = (
-            self._context.teams_api.list_my_teams
-            if self._current_user.role.code == RoleCode.WORKER
-            else self._context.teams_api.list_teams
+        run_async(
+            self._context.thread_pool,
+            self._context.teams_api.list_my_teams,
+            self._on_loaded,
+            self._on_load_failed,
         )
-        run_async(self._context.thread_pool, loader, self._on_loaded, self._on_load_failed)
 
     def _on_loaded(self, result: object) -> None:
         teams = result if isinstance(result, list) else []

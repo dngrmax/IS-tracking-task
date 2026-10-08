@@ -182,7 +182,8 @@ class TeamsWidget(QWidget):
                 id_item = SortableTableItem(str(member.id), member.id)
                 id_item.setData(_MEMBER_ID_ROLE, member.id)
                 self._members_table.setItem(row, 0, id_item)
-                self._members_table.setItem(row, 1, QTableWidgetItem(member.login))
+                login = f"{member.login} (тимлид)" if member.id == team.team_lead.id else member.login
+                self._members_table.setItem(row, 1, QTableWidgetItem(login))
                 self._members_table.setItem(row, 2, QTableWidgetItem(member.email))
 
     def _update_action_buttons(self) -> None:
@@ -190,7 +191,14 @@ class TeamsWidget(QWidget):
         self._edit_button.setEnabled(team is not None)
         self._delete_button.setEnabled(team is not None)
         self._add_member_button.setEnabled(team is not None)
-        self._remove_member_button.setEnabled(team is not None and self._members_table.currentRow() >= 0)
+        member_item = self._members_table.item(self._members_table.currentRow(), 0)
+        selected_member_id = member_item.data(_MEMBER_ID_ROLE) if member_item is not None else None
+        # Тимлида исключить нельзя — для этого его нужно сменить в карточке команды.
+        self._remove_member_button.setEnabled(
+            team is not None
+            and selected_member_id is not None
+            and selected_member_id != team.team_lead.id
+        )
 
     def _on_create_team(self) -> None:
         dialog = TeamFormDialog(self._context, None, self)
@@ -214,7 +222,7 @@ class TeamsWidget(QWidget):
         confirm = QMessageBox.question(
             self,
             "Удаление команды",
-            f'Удалить команду "{team.name}"?',
+            f'Удалить команду "{team.name}"?\n\nЗадачи команды останутся без команды.',
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if confirm != QMessageBox.StandardButton.Yes:
@@ -230,7 +238,8 @@ class TeamsWidget(QWidget):
         team = self._selected_team()
         if team is None:
             return
-        current_member_ids = {m.id for m in team.members}
+        # Тимлид уже состоит в команде — кандидатом он не является.
+        current_member_ids = {m.id for m in team.members} | {team.team_lead.id}
         run_async(
             self._context.thread_pool,
             self._context.users_api.list_users,

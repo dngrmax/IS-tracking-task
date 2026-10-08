@@ -1,7 +1,8 @@
 """Диалог создания/редактирования задачи.
 
-Показывает только то, что позволяет роль пользователя: WORKER видит все
-поля заблокированными, кроме статуса и описания своей задачи. Это
+Показывает только то, что позволяют права на задачу: ADMIN и TEAM_LEAD,
+управляющий задачей (её команда — одна из его команд, либо он её создал),
+редактируют все поля; исполнитель — только статус и описание. Это
 исключительно удобство интерфейса (см. SERVER.md/CLIENT.md — "клиент может
 скрывать недоступные кнопки, но это не считается защитой") — реальная
 проверка прав всегда на сервере, и любая попытка обойти ограничение просто
@@ -38,8 +39,6 @@ from app.utils.qt_helpers import combo_enum_data
 from app.utils.user_filters import is_pickable_user
 from app.workers.network_worker import run_async
 
-_EDITOR_ROLES = frozenset({RoleCode.TEAM_LEAD, RoleCode.ADMIN})
-
 # Рекомендуемый порядок смены статуса — чисто UX-подсказка: сервер теперь
 # разрешает любой переход, но клиент предупреждает, если выбранный переход
 # ему не соответствует (см. _confirm_status_transition).
@@ -52,18 +51,31 @@ _RECOMMENDED_TRANSITIONS: dict[TaskStatusCode, frozenset[TaskStatusCode]] = {
 class TaskFormDialog(QDialog):
     """Возвращает результат через `result_task`/`deleted_task_id` после exec()."""
 
-    def __init__(self, context: AppContext, current_user: UserDto, task: TaskDto | None, parent=None) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        current_user: UserDto,
+        task: TaskDto | None,
+        led_team_ids: frozenset[int] = frozenset(),
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self._context = context
         self._current_user = current_user
         self._task = task
         self._is_create = task is None
-        self._can_edit_fields = current_user.role.code in _EDITOR_ROLES
+        self._can_edit_fields = _can_manage_task(current_user, task, led_team_ids)
         self._can_edit_description = self._can_edit_fields or not self._is_create
         self._can_delete = (not self._is_create) and self._can_edit_fields
 
         self.result_task: TaskDto | None = None
         self.deleted_task_id: int | None = None
+
+        # Кандидаты в исполнители и состав команд: когда выбрана команда,
+        # список исполнителей сужается до её участников (сервер всё равно
+        # проверяет, что исполнитель состоит в команде задачи).
+        self._candidates: list[UserDto] | list[UserBriefDto] | None = None
+        self._team_member_ids: dict[int, set[int]] = {}
 
         self.setWindowTitle("Новая задача" if self._is_create else f"Задача №{task.id}")
         self.setMinimumWidth(420)
@@ -180,28 +192,41 @@ class TaskFormDialog(QDialog):
             for member in team.members:
                 if is_pickable_user(member.is_active, member.status):
                     members_by_id[member.id] = member
-        self._populate_assignee_combo(list(members_by_id.values()))
+        self._candidates = list(members_by_id.values())
+        self._refresh_assignee_combo()
 
     def _on_users_loaded(self, result: object) -> None:
         users = result if isinstance(result, list) else []
-        self._populate_assignee_combo(
-            [user for user in users if is_pickable_user(user.is_active, user.status)]
-        )
+        self._candidates = [user for user in users if is_pickable_user(user.is_active, user.status)]
+        self._refresh_assignee_combo()
 
-    def _populate_assignee_combo(self, users: list[UserDto] | list[UserBriefDto]) -> None:
+    def _refresh_assignee_combo(self) -> None:
+        if self._candidates is None:
+            return
+        team_id = self._team_combo.currentData()
+        allowed_ids = self._team_member_ids.get(team_id) if team_id is not None else None
+        users = [u for u in self._candidates if allowed_ids is None or u.id in allowed_ids]
+        self._populate_assignee_combo(users, self._assignee_combo.currentData())
+
+    def _populate_assignee_combo(
+        self, users: list[UserDto] | list[UserBriefDto], selected_id: int | None
+    ) -> None:
         self._assignee_combo.clear()
         for user in users:
             self._assignee_combo.addItem(f"{user.login} ({user.email})", user.id)
-        current_assignee_id = self._task.assignee.id if self._task else None
-        if current_assignee_id is not None:
-            index = self._assignee_combo.findData(current_assignee_id)
-            if index >= 0:
-                self._assignee_combo.setCurrentIndex(index)
-            else:
-                self._assignee_combo.addItem(
-                    f"{self._task.assignee.login} ({self._task.assignee.email})", current_assignee_id
-                )
-                self._assignee_combo.setCurrentIndex(self._assignee_combo.count() - 1)
+        preferred_id = selected_id
+        if preferred_id is None and self._task is not None:
+            preferred_id = self._task.assignee.id
+        index = self._assignee_combo.findData(preferred_id) if preferred_id is not None else -1
+        if index >= 0:
+            self._assignee_combo.setCurrentIndex(index)
+        elif self._task is not None and preferred_id == self._task.assignee.id:
+            # Текущий исполнитель может не входить в список (деактивирован и т.п.) —
+            # оставляем его выбранным, чтобы не переназначить задачу незаметно.
+            self._assignee_combo.addItem(
+                f"{self._task.assignee.login} ({self._task.assignee.email})", preferred_id
+            )
+            self._assignee_combo.setCurrentIndex(self._assignee_combo.count() - 1)
 
     def _on_users_load_failed(self, exc: Exception) -> None:
         self._assignee_combo.clear()
@@ -218,6 +243,8 @@ class TaskFormDialog(QDialog):
 
     def _on_team_options_loaded(self, result: object) -> None:
         teams = result if isinstance(result, list) else []
+        self._team_member_ids = {team.id: {member.id for member in team.members} for team in teams}
+        self._team_combo.blockSignals(True)
         self._team_combo.clear()
         self._team_combo.addItem("Без команды", None)
         for team in teams:
@@ -230,6 +257,9 @@ class TaskFormDialog(QDialog):
             else:
                 self._team_combo.addItem(self._task.team.name, current_team_id)
                 self._team_combo.setCurrentIndex(self._team_combo.count() - 1)
+        self._team_combo.blockSignals(False)
+        self._team_combo.currentIndexChanged.connect(lambda _i: self._refresh_assignee_combo())
+        self._refresh_assignee_combo()
 
     def _on_team_options_load_failed(self, exc: Exception) -> None:
         self._team_combo.clear()
@@ -299,7 +329,12 @@ class TaskFormDialog(QDialog):
         if self._can_edit_description:
             kwargs["description"] = self._description_edit.toPlainText().strip() or None
         if self._can_edit_fields:
-            kwargs["title"] = self._title_edit.text().strip()
+            title = self._title_edit.text().strip()
+            if not title:
+                self._set_busy(False)
+                self._show_error("Введите название задачи.")
+                return
+            kwargs["title"] = title
             assignee_id = self._assignee_combo.currentData()
             if assignee_id is not None:
                 kwargs["assignee_id"] = int(assignee_id)
@@ -317,7 +352,9 @@ class TaskFormDialog(QDialog):
     def _selected_due_date(self) -> datetime | None:
         if not self._due_checkbox.isChecked():
             return None
-        return self._due_edit.dateTime().toPython()
+        # toPython() даёт время без часового пояса — привязываем к местному,
+        # чтобы сервер получил ISO 8601 со смещением.
+        return self._due_edit.dateTime().toPython().astimezone()
 
     def _on_save_success(self, result: object) -> None:
         self._set_busy(False)
@@ -362,6 +399,17 @@ class TaskFormDialog(QDialog):
     def _show_error(self, message: str) -> None:
         self._error_label.setText(message)
         self._error_label.show()
+
+
+def _can_manage_task(user: UserDto, task: TaskDto | None, led_team_ids: frozenset[int]) -> bool:
+    """Повторяет правило сервера (TaskService._is_manager) — только для UI."""
+    if user.role.code == RoleCode.ADMIN:
+        return True
+    if user.role.code != RoleCode.TEAM_LEAD:
+        return False
+    if task is None or task.creator.id == user.id:
+        return True
+    return task.team is not None and task.team.id in led_team_ids
 
 
 def _task_error_message(exc: Exception) -> str:
