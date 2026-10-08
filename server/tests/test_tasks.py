@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import RoleCode
 from app.models.user import UserStatus
+from app.websocket.manager import connection_manager
 from tests.conftest import create_team, create_user
 
 pytestmark = pytest.mark.asyncio
@@ -579,3 +580,198 @@ async def test_update_task_unrelated_field_still_works_when_assignee_became_inac
 
     assert response.status_code == 200
     assert response.json()["title"] == "Новое название"
+
+
+async def test_team_lead_works_on_task_assigned_to_them_as_assignee(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    admin = await create_user(
+        db, login="admin_tl_assignee", email="admin_tl_assignee@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    team_lead = await create_user(
+        db, login="tl_assignee", email="tl_assignee@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+
+    await _login(client, admin.login)
+    created = await client.post("/tasks", json={"title": "Задача тимлиду", "assignee_id": team_lead.id})
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    await _login(client, team_lead.login)
+    listed = await client.get("/tasks")
+    assert task_id in [t["id"] for t in listed.json()]
+    assert (await client.get(f"/tasks/{task_id}")).status_code == 200
+
+    status_response = await client.patch(f"/tasks/{task_id}", json={"status_code": "IN_PROGRESS"})
+    assert status_response.status_code == 200
+    assert status_response.json()["status"]["code"] == "IN_PROGRESS"
+
+    # Задача не из его команды и создана не им — менять её как руководитель он не может.
+    title_response = await client.patch(f"/tasks/{task_id}", json={"title": "Другое"})
+    assert title_response.status_code == 403
+    assert (await client.delete(f"/tasks/{task_id}")).status_code == 403
+
+
+async def test_team_lead_cannot_manage_other_teams_task_of_shared_member(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    lead_a = await create_user(
+        db, login="tl_shared_a", email="tl_shared_a@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    lead_b = await create_user(
+        db, login="tl_shared_b", email="tl_shared_b@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    worker = await create_user(
+        db, login="worker_shared", email="worker_shared@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    await create_team(db, name="Shared Team A", team_lead_id=lead_a.id, member_ids=(worker.id,))
+    team_b = await create_team(db, name="Shared Team B", team_lead_id=lead_b.id, member_ids=(worker.id,))
+
+    await _login(client, lead_b.login)
+    created = await client.post(
+        "/tasks", json={"title": "Задача команды B", "assignee_id": worker.id, "team_id": team_b.id}
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    await _login(client, lead_a.login)
+    assert task_id not in [t["id"] for t in (await client.get("/tasks")).json()]
+    assert (await client.get(f"/tasks/{task_id}")).status_code == 403
+    assert (await client.patch(f"/tasks/{task_id}", json={"title": "Чужая"})).status_code == 403
+    assert (await client.delete(f"/tasks/{task_id}")).status_code == 403
+
+
+async def test_assignee_must_belong_to_selected_team(client: AsyncClient, db: AsyncSession) -> None:
+    admin = await create_user(
+        db, login="admin_team_member_check", email="admin_team_member_check@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    team_lead = await create_user(
+        db, login="tl_team_member_check", email="tl_team_member_check@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    outsider = await create_user(
+        db, login="outsider_member_check", email="outsider_member_check@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    team = await create_team(db, name="Member Check Team", team_lead_id=team_lead.id)
+
+    await _login(client, admin.login)
+    rejected = await client.post(
+        "/tasks", json={"title": "Не из команды", "assignee_id": outsider.id, "team_id": team.id}
+    )
+    assert rejected.status_code == 400
+
+    created = await client.post("/tasks", json={"title": "Без команды", "assignee_id": outsider.id})
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    retag = await client.patch(f"/tasks/{task_id}", json={"team_id": team.id})
+    assert retag.status_code == 400
+
+
+async def test_team_lead_can_assign_task_to_self(client: AsyncClient, db: AsyncSession) -> None:
+    team_lead = await create_user(
+        db, login="tl_self_assign", email="tl_self_assign@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    team = await create_team(db, name="Self Assign Team", team_lead_id=team_lead.id)
+
+    await _login(client, team_lead.login)
+    response = await client.post(
+        "/tasks", json={"title": "Себе", "assignee_id": team_lead.id, "team_id": team.id}
+    )
+
+    assert response.status_code == 201
+
+
+async def test_create_task_rejects_pending_assignee(client: AsyncClient, db: AsyncSession) -> None:
+    admin = await create_user(
+        db, login="admin_pending_assignee", email="admin_pending_assignee@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    pending = await create_user(
+        db, login="pending_assignee", email="pending_assignee@example.com",
+        password="password123", role_code=RoleCode.WORKER, status=UserStatus.PENDING,
+    )
+
+    await _login(client, admin.login)
+    response = await client.post("/tasks", json={"title": "Задача", "assignee_id": pending.id})
+
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize("title", ["", "   ", "x" * 201])
+async def test_update_task_rejects_invalid_title(
+    client: AsyncClient, db: AsyncSession, title: str
+) -> None:
+    admin = await create_user(
+        db, login="admin_bad_title", email="admin_bad_title@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    worker = await create_user(
+        db, login="worker_bad_title", email="worker_bad_title@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+
+    await _login(client, admin.login)
+    created = await client.post("/tasks", json={"title": "Нормальное", "assignee_id": worker.id})
+    task_id = created.json()["id"]
+    response = await client.patch(f"/tasks/{task_id}", json={"title": title})
+
+    assert response.status_code == 422
+
+
+async def test_task_events_reach_admins_team_lead_and_previous_assignee(
+    client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = await create_user(
+        db, login="admin_ws_recipients", email="admin_ws_recipients@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    other_admin = await create_user(
+        db, login="admin2_ws_recipients", email="admin2_ws_recipients@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    team_lead = await create_user(
+        db, login="tl_ws_recipients", email="tl_ws_recipients@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    first = await create_user(
+        db, login="first_ws_recipients", email="first_ws_recipients@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    second = await create_user(
+        db, login="second_ws_recipients", email="second_ws_recipients@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    team = await create_team(
+        db, name="WS Recipients Team", team_lead_id=team_lead.id, member_ids=(first.id, second.id)
+    )
+
+    sent: list[tuple[str, set[int]]] = []
+
+    async def fake_send_to_users(user_ids: list[int], message: dict) -> None:
+        sent.append((message["event"], set(user_ids)))
+
+    monkeypatch.setattr(connection_manager, "send_to_users", fake_send_to_users)
+
+    await _login(client, admin.login)
+    created = await client.post(
+        "/tasks", json={"title": "Событие", "assignee_id": first.id, "team_id": team.id}
+    )
+    assert created.status_code == 201
+    event, recipients = sent[-1]
+    assert event == "task.created"
+    assert {admin.id, other_admin.id, team_lead.id, first.id} <= recipients
+
+    task_id = created.json()["id"]
+    reassigned = await client.patch(f"/tasks/{task_id}", json={"assignee_id": second.id})
+    assert reassigned.status_code == 200
+    event, recipients = sent[-1]
+    assert event == "task.updated"
+    assert {first.id, second.id, team_lead.id, other_admin.id} <= recipients

@@ -77,6 +77,10 @@ class TeamService:
         return await self._get_or_404(team_id)
 
     async def delete_team(self, team_id: int) -> None:
+        """Задачи удалённой команды остаются "без команды" — tasks.team_id
+
+        обнуляется внешним ключом ON DELETE SET NULL (миграция 0004).
+        """
         team = await self._get_or_404(team_id)
         await self._teams.remove(team)
         await self._teams.commit()
@@ -88,7 +92,7 @@ class TeamService:
         if user is None:
             raise NotFoundError("Пользователь не найден")
         self._ensure_pickable(user)
-        if await self._teams.get_membership(team_id, user_id) is not None:
+        if await self._teams.is_member(team_id, user_id):
             raise ConflictError("Пользователь уже состоит в этой команде")
 
         self._teams.add_membership(TeamMembership(team_id=team_id, user_id=user_id))
@@ -99,7 +103,9 @@ class TeamService:
         return await self._get_or_404(team_id)
 
     async def remove_member(self, team_id: int, user_id: int) -> Team:
-        await self._get_or_404(team_id)
+        team = await self._get_or_404(team_id)
+        if team.team_lead_id == user_id:
+            raise BadRequestError("Тимлида нельзя исключить из команды — сначала смените тимлида")
         membership = await self._teams.get_membership(team_id, user_id)
         if membership is None:
             raise NotFoundError("Пользователь не состоит в этой команде")
@@ -126,10 +132,10 @@ class TeamService:
         return user
 
     def _ensure_pickable(self, user: User) -> None:
-        """Деактивированного или отклонённого пользователя нельзя добавить в
+        """В команду можно добавить и тимлидом назначить только активного
 
-        команду или назначить тимлидом — клиент скрывает таких пользователей
-        в комбобоксах, реальная проверка здесь, на сервере.
+        подтверждённого пользователя — клиент скрывает остальных в
+        комбобоксах, реальная проверка здесь, на сервере.
         """
-        if not user.is_active or user.status == UserStatus.REJECTED:
-            raise BadRequestError("Нельзя выбрать деактивированного или отклонённого пользователя")
+        if not user.is_active or user.status != UserStatus.APPROVED:
+            raise BadRequestError("Можно выбрать только активного подтверждённого пользователя")

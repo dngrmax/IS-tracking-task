@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -43,11 +43,11 @@ class TeamRepository:
         return list(result.unique().scalars().all())
 
     async def list_by_user(self, user_id: int) -> list[Team]:
-        """Команды, в которых user_id состоит участником (через team_memberships)."""
+        """Команды, в которых user_id состоит: участником (team_memberships) или тимлидом."""
+        member_team_ids = select(TeamMembership.team_id).where(TeamMembership.user_id == user_id)
         result = await self._db.execute(
             self._base_query()
-            .join(TeamMembership, TeamMembership.team_id == Team.id)
-            .where(TeamMembership.user_id == user_id)
+            .where(or_(Team.team_lead_id == user_id, Team.id.in_(member_team_ids)))
             .order_by(Team.id)
         )
         return list(result.unique().scalars().all())
@@ -60,24 +60,51 @@ class TeamRepository:
         )
         return result.scalar_one_or_none()
 
+    async def list_led_team_ids(self, lead_id: int) -> list[int]:
+        result = await self._db.execute(
+            select(Team.id).where(Team.team_lead_id == lead_id).order_by(Team.id)
+        )
+        return list(result.scalars().all())
+
     async def list_member_user_ids_for_lead(self, lead_id: int) -> list[int]:
-        """id всех участников команд, которыми руководит lead_id (без дублей)."""
+        """id всех участников команд, которыми руководит lead_id, включая его самого
+
+        (если он руководит хотя бы одной командой), без дублей.
+        """
         result = await self._db.execute(
             select(TeamMembership.user_id)
             .join(Team, TeamMembership.team_id == Team.id)
             .where(Team.team_lead_id == lead_id)
             .distinct()
         )
+        member_ids = set(result.scalars().all())
+        if await self.list_led_team_ids(lead_id):
+            member_ids.add(lead_id)
+        return sorted(member_ids)
+
+    async def list_led_team_names(self, lead_id: int) -> list[str]:
+        result = await self._db.execute(
+            select(Team.name).where(Team.team_lead_id == lead_id).order_by(Team.name)
+        )
         return list(result.scalars().all())
 
-    async def is_user_managed_by(self, lead_id: int, user_id: int) -> bool:
-        result = await self._db.execute(
-            select(TeamMembership.id)
-            .join(Team, TeamMembership.team_id == Team.id)
-            .where(Team.team_lead_id == lead_id, TeamMembership.user_id == user_id)
-            .limit(1)
+    async def get_lead_id(self, team_id: int) -> int | None:
+        """team_lead_id команды без загрузки самой Team — None, если команды нет.
+
+        Не использует _base_query: populate_existing перезагрузил бы связи
+        тимлида, если это тот же объект User, что и current_user.
+        """
+        result = await self._db.execute(select(Team.team_lead_id).where(Team.id == team_id))
+        return result.scalar_one_or_none()
+
+    async def is_member(self, team_id: int, user_id: int) -> bool:
+        """Состоит ли user_id в команде — тимлидом или через team_memberships."""
+        is_lead = await self._db.execute(
+            select(Team.id).where(Team.id == team_id, Team.team_lead_id == user_id)
         )
-        return result.scalar_one_or_none() is not None
+        if is_lead.scalar_one_or_none() is not None:
+            return True
+        return await self.get_membership(team_id, user_id) is not None
 
     def add(self, team: Team) -> None:
         self._db.add(team)
