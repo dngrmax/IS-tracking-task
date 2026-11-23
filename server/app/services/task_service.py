@@ -6,6 +6,7 @@ from app.models.enums import RoleCode, TaskStatusCode
 from app.models.task import Task
 from app.models.user import User, UserStatus
 from app.repositories.task_repository import TaskRepository
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
@@ -40,12 +41,14 @@ class TaskService:
         user_repository: UserRepository,
         task_status_repository: TaskStatusRepository,
         team_repository: TeamRepository,
+        audit_log_repository: AuditLogRepository,
         connection_manager: ConnectionManager,
     ) -> None:
         self._tasks = task_repository
         self._users = user_repository
         self._statuses = task_status_repository
         self._teams = team_repository
+        self._audit = audit_log_repository
         self._ws = connection_manager
 
     async def create_task(self, current_user: User, data: TaskCreate) -> Task:
@@ -69,6 +72,13 @@ class TaskService:
         )
         self._tasks.add(task)
         await self._tasks.flush()
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TASK_CREATED",
+            entity_type="task",
+            entity_id=task.id,
+            details="task created",
+        )
         await self._tasks.commit()
         await self._tasks.refresh(task)
 
@@ -131,6 +141,14 @@ class TaskService:
         else:
             raise ForbiddenError("Нет доступа к этой задаче")
 
+        changed_fields = ",".join(sorted(fields_set))
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TASK_UPDATED",
+            entity_type="task",
+            entity_id=task.id,
+            details=f"fields={changed_fields}",
+        )
         await self._tasks.commit()
         await self._tasks.refresh(task)
 
@@ -152,6 +170,13 @@ class TaskService:
         recipients = await self._recipients(task)
         event = TaskDeletedEvent(data=TaskEventData(task=TaskRead.model_validate(task)))
 
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TASK_DELETED",
+            entity_type="task",
+            entity_id=task.id,
+            details="task deleted",
+        )
         await self._tasks.remove(task)
         await self._tasks.commit()
 

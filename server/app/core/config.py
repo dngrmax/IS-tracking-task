@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://task_tracker:change_me@localhost:5432/task_tracker"
+    migration_database_url: str | None = None
 
     # Без значения по умолчанию: секрет задаётся только окружением/.env (п. ТЗ
     # "Требования к безопасности"), сервер без него не запустится.

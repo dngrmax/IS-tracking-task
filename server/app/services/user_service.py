@@ -3,6 +3,7 @@ from app.core.logging import get_logger
 from app.models.enums import RoleCode
 from app.models.user import User, UserStatus
 from app.repositories.role_repository import RoleRepository
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserRead, UserUpdateByAdmin
@@ -39,11 +40,13 @@ class UserService:
         user_repository: UserRepository,
         role_repository: RoleRepository,
         team_repository: TeamRepository,
+        audit_log_repository: AuditLogRepository,
         connection_manager: ConnectionManager,
     ) -> None:
         self._users = user_repository
         self._roles = role_repository
         self._teams = team_repository
+        self._audit = audit_log_repository
         self._ws = connection_manager
 
     async def list_users(self, status: UserStatus | None = None) -> list[User]:
@@ -58,13 +61,20 @@ class UserService:
             raise NotFoundError("Пользователь не найден")
         return user
 
-    async def approve_registration(self, user_id: int) -> User:
+    async def approve_registration(self, user_id: int, current_user_id: int) -> User:
         """Подтвердить можно и ожидающую, и ранее отклонённую заявку."""
         user = await self.get_user(user_id)
         if user.status == UserStatus.APPROVED:
             raise BadRequestError("Регистрация уже подтверждена")
 
         user.status = UserStatus.APPROVED
+        self._audit.add(
+            actor_id=current_user_id,
+            action="USER_REGISTRATION_APPROVED",
+            entity_type="user",
+            entity_id=user.id,
+            details=None,
+        )
         await self._users.commit()
         await self._users.refresh(user)
 
@@ -72,12 +82,19 @@ class UserService:
         await self._notify_admins(UserRegistrationApprovedEvent, user)
         return user
 
-    async def reject_registration(self, user_id: int) -> User:
+    async def reject_registration(self, user_id: int, current_user_id: int) -> User:
         user = await self.get_user(user_id)
         if user.status != UserStatus.PENDING:
             raise BadRequestError("Отклонить можно только заявку, ожидающую подтверждения")
 
         user.status = UserStatus.REJECTED
+        self._audit.add(
+            actor_id=current_user_id,
+            action="USER_REGISTRATION_REJECTED",
+            entity_type="user",
+            entity_id=user.id,
+            details=None,
+        )
         await self._users.commit()
         await self._users.refresh(user)
 
@@ -101,18 +118,24 @@ class UserService:
                 await self._ensure_deactivation_allowed(user, current_user_id)
             user.is_active = data.is_active
 
-        return await self._save_and_notify(user, "Пользователь обновлён администратором")
+        return await self._save_and_notify(
+            user, current_user_id, "USER_UPDATED", "Пользователь обновлён администратором"
+        )
 
     async def deactivate_user(self, user_id: int, current_user_id: int) -> User:
         user = await self.get_user(user_id)
         await self._ensure_deactivation_allowed(user, current_user_id)
         user.is_active = False
-        return await self._save_and_notify(user, "Пользователь деактивирован")
+        return await self._save_and_notify(
+            user, current_user_id, "USER_DEACTIVATED", "Пользователь деактивирован"
+        )
 
-    async def reactivate_user(self, user_id: int) -> User:
+    async def reactivate_user(self, user_id: int, current_user_id: int) -> User:
         user = await self.get_user(user_id)
         user.is_active = True
-        return await self._save_and_notify(user, "Пользователь активирован")
+        return await self._save_and_notify(
+            user, current_user_id, "USER_REACTIVATED", "Пользователь активирован"
+        )
 
     async def _ensure_role_change_allowed(
         self, user: User, new_role: RoleCode, current_user_id: int
@@ -138,7 +161,16 @@ class UserService:
             names = ", ".join(f"«{name}»" for name in team_names)
             raise ConflictError(f"{action}, пока он руководит командами: {names}. Сначала смените тимлида")
 
-    async def _save_and_notify(self, user: User, log_message: str) -> User:
+    async def _save_and_notify(
+        self, user: User, actor_id: int, action: str, log_message: str
+    ) -> User:
+        self._audit.add(
+            actor_id=actor_id,
+            action=action,
+            entity_type="user",
+            entity_id=user.id,
+            details=None,
+        )
         await self._users.commit()
         await self._users.refresh(user)
         logger.info("%s: login=%s", log_message, user.login)

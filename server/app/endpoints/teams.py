@@ -54,18 +54,20 @@ async def get_team(
 )
 async def create_team(
     data: TeamCreate,
+    current_user: User = Depends(get_current_user),
     team_service: TeamService = Depends(get_team_service),
 ) -> Team:
-    return await team_service.create_team(data)
+    return await team_service.create_team(current_user, data)
 
 
 @router.patch("/{team_id}", response_model=TeamRead, dependencies=[Depends(admin_only)])
 async def update_team(
     team_id: int,
     data: TeamUpdate,
+    current_user: User = Depends(get_current_user),
     team_service: TeamService = Depends(get_team_service),
 ) -> Team:
-    return await team_service.update_team(team_id, data)
+    return await team_service.update_team(current_user, team_id, data)
 
 
 @router.delete(
@@ -73,9 +75,10 @@ async def update_team(
 )
 async def delete_team(
     team_id: int,
+    current_user: User = Depends(get_current_user),
     team_service: TeamService = Depends(get_team_service),
 ) -> None:
-    await team_service.delete_team(team_id)
+    await team_service.delete_team(current_user, team_id)
 
 
 @router.post(
@@ -87,9 +90,10 @@ async def delete_team(
 async def add_member(
     team_id: int,
     data: TeamMemberAdd,
+    current_user: User = Depends(get_current_user),
     team_service: TeamService = Depends(get_team_service),
 ) -> Team:
-    return await team_service.add_member(team_id, data.user_id)
+    return await team_service.add_member(current_user, team_id, data.user_id)
 
 
 @router.delete(
@@ -98,6 +102,7 @@ async def add_member(
 async def remove_member(
     team_id: int,
     user_id: int,
+    current_user: User = Depends(get_current_user),
     team_service: TeamService = Depends(get_team_service),
 ) -> Team:
-    return await team_service.remove_member(team_id, user_id)
+    return await team_service.remove_member(current_user, team_id, user_id)

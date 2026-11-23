@@ -5,6 +5,7 @@ from app.models.team import Team
 from app.models.team_membership import TeamMembership
 from app.models.user import User, UserStatus
 from app.repositories.team_repository import TeamRepository
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.team import TeamCreate, TeamUpdate
 
@@ -21,9 +22,15 @@ class TeamService:
     названия, отсутствие дублирующего членства.
     """
 
-    def __init__(self, team_repository: TeamRepository, user_repository: UserRepository) -> None:
+    def __init__(
+        self,
+        team_repository: TeamRepository,
+        user_repository: UserRepository,
+        audit_log_repository: AuditLogRepository,
+    ) -> None:
         self._teams = team_repository
         self._users = user_repository
+        self._audit = audit_log_repository
 
     async def list_teams(self, current_user: User) -> list[Team]:
         """ADMIN видит все команды, TEAM_LEAD — только те, которыми руководит сам."""
@@ -45,7 +52,7 @@ class TeamService:
             raise ForbiddenError("Нет доступа к этой команде")
         return team
 
-    async def create_team(self, data: TeamCreate) -> Team:
+    async def create_team(self, current_user: User, data: TeamCreate) -> Team:
         if await self._teams.get_by_name(data.name) is not None:
             raise ConflictError("Команда с таким названием уже существует")
         lead = await self._get_team_lead_or_400(data.team_lead_id)
@@ -53,12 +60,19 @@ class TeamService:
         team = Team(name=data.name, team_lead_id=lead.id)
         self._teams.add(team)
         await self._teams.flush()
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TEAM_CREATED",
+            entity_type="team",
+            entity_id=team.id,
+            details="team created",
+        )
         await self._teams.commit()
 
         logger.info("Создана команда id=%s название=%s", team.id, team.name)
         return await self._get_or_404(team.id)
 
-    async def update_team(self, team_id: int, data: TeamUpdate) -> Team:
+    async def update_team(self, current_user: User, team_id: int, data: TeamUpdate) -> Team:
         team = await self._get_or_404(team_id)
         fields_set = data.model_fields_set
 
@@ -72,21 +86,35 @@ class TeamService:
             lead = await self._get_team_lead_or_400(data.team_lead_id)
             team.team_lead_id = lead.id
 
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TEAM_UPDATED",
+            entity_type="team",
+            entity_id=team.id,
+            details=f"fields={','.join(sorted(fields_set))}",
+        )
         await self._teams.commit()
         logger.info("Команда обновлена id=%s", team_id)
         return await self._get_or_404(team_id)
 
-    async def delete_team(self, team_id: int) -> None:
+    async def delete_team(self, current_user: User, team_id: int) -> None:
         """Задачи удалённой команды остаются "без команды" — tasks.team_id
 
         обнуляется внешним ключом ON DELETE SET NULL (миграция 0004).
         """
         team = await self._get_or_404(team_id)
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TEAM_DELETED",
+            entity_type="team",
+            entity_id=team.id,
+            details="team deleted",
+        )
         await self._teams.remove(team)
         await self._teams.commit()
         logger.info("Команда удалена id=%s", team_id)
 
-    async def add_member(self, team_id: int, user_id: int) -> Team:
+    async def add_member(self, current_user: User, team_id: int, user_id: int) -> Team:
         await self._get_or_404(team_id)
         user = await self._users.get_by_id(user_id)
         if user is None:
@@ -97,12 +125,19 @@ class TeamService:
 
         self._teams.add_membership(TeamMembership(team_id=team_id, user_id=user_id))
         await self._teams.flush()
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TEAM_MEMBER_ADDED",
+            entity_type="team",
+            entity_id=team_id,
+            details=f"member_id={user_id}",
+        )
         await self._teams.commit()
 
         logger.info("Пользователь id=%s добавлен в команду id=%s", user_id, team_id)
         return await self._get_or_404(team_id)
 
-    async def remove_member(self, team_id: int, user_id: int) -> Team:
+    async def remove_member(self, current_user: User, team_id: int, user_id: int) -> Team:
         team = await self._get_or_404(team_id)
         if team.team_lead_id == user_id:
             raise BadRequestError("Тимлида нельзя исключить из команды — сначала смените тимлида")
@@ -110,6 +145,13 @@ class TeamService:
         if membership is None:
             raise NotFoundError("Пользователь не состоит в этой команде")
 
+        self._audit.add(
+            actor_id=current_user.id,
+            action="TEAM_MEMBER_REMOVED",
+            entity_type="team",
+            entity_id=team_id,
+            details=f"member_id={user_id}",
+        )
         await self._teams.remove_membership(membership)
         await self._teams.commit()
 

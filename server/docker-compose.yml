@@ -17,5 +17,24 @@ services:
       timeout: 5s
       retries: 10
 
+  # Одноразово создаёт непривилегированную учётную запись приложения.
+  # Выполнение: docker compose --profile tools run --rm db-provision
+  db-provision:
+    image: postgres:16
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-task_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-task_tracker}
+      APP_DB_USER: ${APP_DB_USER:-task_tracker_app}
+      # Значение по умолчанию допустимо только для локального учебного стенда.
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-change_me_app_only_for_local_lab}
+    volumes:
+      - ./docker/provision-app-role.sh:/provision-app-role.sh:ro
+    entrypoint: ["/bin/bash", "/provision-app-role.sh"]
+
 volumes:
   postgres_data:

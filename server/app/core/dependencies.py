@@ -10,6 +10,7 @@ from app.db.session import get_db_session
 from app.models.enums import RoleCode
 from app.models.user import User
 from app.repositories.role_repository import RoleRepository
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.statistics_repository import StatisticsRepository
 from app.repositories.task_repository import TaskRepository
 from app.repositories.task_status_repository import TaskStatusRepository
@@ -31,14 +32,16 @@ def get_auth_service(
     db: AsyncSession = Depends(get_db_session),
     manager: ConnectionManager = Depends(get_connection_manager),
 ) -> AuthService:
-    return AuthService(UserRepository(db), RoleRepository(db), manager)
+    return AuthService(UserRepository(db), RoleRepository(db), AuditLogRepository(db), manager)
 
 
 def get_user_service(
     db: AsyncSession = Depends(get_db_session),
     manager: ConnectionManager = Depends(get_connection_manager),
 ) -> UserService:
-    return UserService(UserRepository(db), RoleRepository(db), TeamRepository(db), manager)
+    return UserService(
+        UserRepository(db), RoleRepository(db), TeamRepository(db), AuditLogRepository(db), manager
+    )
 
 
 def get_task_service(
@@ -46,12 +49,13 @@ def get_task_service(
     manager: ConnectionManager = Depends(get_connection_manager),
 ) -> TaskService:
     return TaskService(
-        TaskRepository(db), UserRepository(db), TaskStatusRepository(db), TeamRepository(db), manager
+        TaskRepository(db), UserRepository(db), TaskStatusRepository(db), TeamRepository(db),
+        AuditLogRepository(db), manager
     )
 
 
 def get_team_service(db: AsyncSession = Depends(get_db_session)) -> TeamService:
-    return TeamService(TeamRepository(db), UserRepository(db))
+    return TeamService(TeamRepository(db), UserRepository(db), AuditLogRepository(db))
 
 
 def get_statistics_service(db: AsyncSession = Depends(get_db_session)) -> StatisticsService:

@@ -48,16 +48,18 @@ async def update_user(
 async def approve_user(
     user_id: int,
     user_service: UserService = Depends(get_user_service),
+    current_user: User = Depends(get_current_user),
 ) -> User:
-    return await user_service.approve_registration(user_id)
+    return await user_service.approve_registration(user_id, current_user.id)
 
 
 @router.post("/{user_id}/reject", response_model=UserRead, dependencies=[Depends(admin_only)])
 async def reject_user(
     user_id: int,
     user_service: UserService = Depends(get_user_service),
+    current_user: User = Depends(get_current_user),
 ) -> User:
-    return await user_service.reject_registration(user_id)
+    return await user_service.reject_registration(user_id, current_user.id)
 
 
 @router.delete("/{user_id}", response_model=UserRead, dependencies=[Depends(admin_only)])
@@ -73,5 +75,6 @@ async def deactivate_user(
 async def reactivate_user(
     user_id: int,
     user_service: UserService = Depends(get_user_service),
+    current_user: User = Depends(get_current_user),
 ) -> User:
-    return await user_service.reactivate_user(user_id)
+    return await user_service.reactivate_user(user_id, current_user.id)

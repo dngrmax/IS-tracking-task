@@ -4,6 +4,7 @@ from app.core.security import create_access_token, decode_access_token, hash_pas
 from app.models.enums import RoleCode
 from app.models.user import User, UserStatus
 from app.repositories.role_repository import RoleRepository
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import RegisterRequest, RegisterResponse
 from app.schemas.user import UserRead
@@ -18,10 +19,12 @@ class AuthService:
         self,
         user_repository: UserRepository,
         role_repository: RoleRepository,
+        audit_log_repository: AuditLogRepository,
         connection_manager: ConnectionManager,
     ) -> None:
         self._users = user_repository
         self._roles = role_repository
+        self._audit = audit_log_repository
         self._ws = connection_manager
 
     async def register(self, data: RegisterRequest) -> RegisterResponse:
@@ -43,6 +46,13 @@ class AuthService:
         )
         self._users.add(user)
         await self._users.flush()
+        self._audit.add(
+            actor_id=None,
+            action="USER_REGISTERED",
+            entity_type="user",
+            entity_id=user.id,
+            details="registration submitted",
+        )
         await self._users.commit()
         await self._users.refresh(user)
 
@@ -57,18 +67,47 @@ class AuthService:
     async def authenticate(self, login: str, password: str) -> User:
         user = await self._users.get_by_login(login)
         if user is None or not verify_password(password, user.password_hash):
+            self._audit.add(
+                actor_id=None,
+                action="LOGIN_FAILED",
+                entity_type="session",
+                entity_id=None,
+                details="invalid credentials",
+            )
+            await self._audit.commit()
             logger.info("Неудачная попытка входа: login=%s", login)
             raise UnauthorizedError("Неверный логин или пароль")
 
         if user.status == UserStatus.PENDING:
+            await self._record_login_denied(user, "registration pending")
             raise ForbiddenError("Регистрация ещё не подтверждена администратором")
         if user.status == UserStatus.REJECTED:
+            await self._record_login_denied(user, "registration rejected")
             raise ForbiddenError("Регистрация отклонена администратором")
         if not user.is_active:
+            await self._record_login_denied(user, "account inactive")
             raise ForbiddenError("Учётная запись деактивирована")
 
+        self._audit.add(
+            actor_id=user.id,
+            action="LOGIN_SUCCEEDED",
+            entity_type="session",
+            entity_id=user.id,
+            details=None,
+        )
+        await self._audit.commit()
         logger.info("Успешный вход: login=%s", login)
         return user
+
+    async def _record_login_denied(self, user: User, reason: str) -> None:
+        self._audit.add(
+            actor_id=user.id,
+            action="LOGIN_DENIED",
+            entity_type="session",
+            entity_id=user.id,
+            details=reason,
+        )
+        await self._audit.commit()
 
     def issue_token(self, user: User) -> str:
         return create_access_token(user.id)

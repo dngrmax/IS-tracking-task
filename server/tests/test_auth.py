@@ -1,7 +1,9 @@
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.audit_log import AuditLog
 from app.models.enums import RoleCode
 from app.models.user import UserStatus
 from tests.conftest import create_user
@@ -74,6 +76,33 @@ async def test_approved_user_can_login_and_receives_session_cookie(
     assert response.status_code == 200
     assert "access_token" in response.cookies
     assert response.json()["login"] == "approved_user"
+
+
+async def test_authentication_events_are_audited_without_secrets(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    user = await create_user(
+        db,
+        login="audited_user",
+        email="audited_user@example.com",
+        password="password123",
+        role_code=RoleCode.WORKER,
+        status=UserStatus.APPROVED,
+    )
+
+    failed = await client.post("/auth/login", json={"login": user.login, "password": "wrong-pass"})
+    successful = await client.post(
+        "/auth/login", json={"login": user.login, "password": "password123"}
+    )
+
+    assert failed.status_code == 401
+    assert successful.status_code == 200
+    entries = list(
+        (await db.execute(select(AuditLog).order_by(AuditLog.id))).scalars().all()
+    )
+    assert [entry.action for entry in entries] == ["LOGIN_FAILED", "LOGIN_SUCCEEDED"]
+    assert entries[1].actor_id == user.id
+    assert all("password123" not in (entry.details or "") for entry in entries)
 
 
 async def test_me_requires_authentication(client: AsyncClient) -> None:
