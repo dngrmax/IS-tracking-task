@@ -37,6 +37,13 @@ class TaskCreate(BaseModel):
     def title_must_not_be_blank(cls, value: str) -> str:
         return _validate_title(value)
 
+    @field_validator("due_date")
+    @classmethod
+    def due_date_must_have_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Дата и время должны содержать часовой пояс")
+        return value
+
 
 class TaskUpdate(BaseModel):
     """Поля задачи, доступные для изменения.
@@ -57,6 +64,13 @@ class TaskUpdate(BaseModel):
     @classmethod
     def title_must_not_be_blank(cls, value: str | None) -> str | None:
         return None if value is None else _validate_title(value)
+
+    @field_validator("due_date")
+    @classmethod
+    def due_date_must_have_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Дата и время должны содержать часовой пояс")
+        return value
 
 
 class TaskRead(BaseModel):

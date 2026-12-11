@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -84,7 +85,10 @@ def test_session_is_persisted_restored_and_cleared(tmp_path) -> None:
     client._session.cookies.set("access_token", "jwt-value", domain="api.test", path="/")
 
     client.persist_session("access_token")
-    assert session_file.read_text(encoding="utf-8") == "access_token=jwt-value"
+    saved = json.loads(session_file.read_text(encoding="utf-8"))
+    assert saved["version"] == 2
+    assert saved["name"] == "access_token"
+    assert saved["value"] == "jwt-value"
 
     restored = HttpClient(settings)
     assert restored.restore_session() is True

@@ -88,12 +88,14 @@ class UserService:
     async def update_user(self, user_id: int, data: UserUpdateByAdmin, current_user_id: int) -> User:
         user = await self.get_user(user_id)
         fields_set = data.model_fields_set
+        role_changed = False
 
         if "role_code" in fields_set and data.role_code is not None:
             await self._ensure_role_change_allowed(user, data.role_code, current_user_id)
             role = await self._roles.get_by_code(data.role_code)
             if role is None:
                 raise NotFoundError("Роль не найдена")
+            role_changed = user.role.code != data.role_code.value
             user.role_id = role.id
 
         if "is_active" in fields_set and data.is_active is not None:
@@ -101,13 +103,17 @@ class UserService:
                 await self._ensure_deactivation_allowed(user, current_user_id)
             user.is_active = data.is_active
 
-        return await self._save_and_notify(user, "Пользователь обновлён администратором")
+        return await self._save_and_notify(
+            user,
+            "Пользователь обновлён администратором",
+            disconnect=role_changed or not user.is_active,
+        )
 
     async def deactivate_user(self, user_id: int, current_user_id: int) -> User:
         user = await self.get_user(user_id)
         await self._ensure_deactivation_allowed(user, current_user_id)
         user.is_active = False
-        return await self._save_and_notify(user, "Пользователь деактивирован")
+        return await self._save_and_notify(user, "Пользователь деактивирован", disconnect=True)
 
     async def reactivate_user(self, user_id: int) -> User:
         user = await self.get_user(user_id)
@@ -138,7 +144,7 @@ class UserService:
             names = ", ".join(f"«{name}»" for name in team_names)
             raise ConflictError(f"{action}, пока он руководит командами: {names}. Сначала смените тимлида")
 
-    async def _save_and_notify(self, user: User, log_message: str) -> User:
+    async def _save_and_notify(self, user: User, log_message: str, *, disconnect: bool = False) -> User:
         await self._users.commit()
         await self._users.refresh(user)
         logger.info("%s: login=%s", log_message, user.login)
@@ -146,8 +152,8 @@ class UserService:
         event = UserUpdatedEvent(data=UserEventData(user=UserRead.model_validate(user)))
         admin_ids = await self._users.list_ids_by_role_code(RoleCode.ADMIN)
         await self._ws.send_to_users(list({*admin_ids, user.id}), event.model_dump(mode="json"))
-        if not user.is_active:
-            # Деактивация блокирует доступ сразу, а не при следующем переподключении.
+        if disconnect:
+            # Изменение роли или деактивация немедленно завершает WS-сессию.
             await self._ws.disconnect_user(user.id)
         return user
 

@@ -46,6 +46,41 @@ async def test_team_lead_can_create_task_for_team_member(
     assert body["assignee"]["id"] == worker.id
 
 
+async def test_task_dates_require_timezone_and_accept_iso_offsets(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    team_lead = await create_user(
+        db, login="tl_task_timezone", email="tl_task_timezone@example.com",
+        password="password123", role_code=RoleCode.TEAM_LEAD,
+    )
+    worker = await create_user(
+        db, login="worker_task_timezone", email="worker_task_timezone@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    await create_team(db, name="Task Timezone Team", team_lead_id=team_lead.id, member_ids=(worker.id,))
+    await _login(client, team_lead.login)
+
+    base = {"title": "Проверка даты", "assignee_id": worker.id}
+    naive = await client.post("/tasks", json={**base, "due_date": "2026-12-11T12:00:00"})
+    assert naive.status_code == 422
+    assert "часовой пояс" in naive.json()["detail"][0]["msg"]
+
+    created = await client.post("/tasks", json={**base, "due_date": "2026-12-11T12:00:00Z"})
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+    offset_update = await client.patch(
+        f"/tasks/{task_id}", json={"due_date": "2026-12-12T12:00:00+03:00"}
+    )
+    assert offset_update.status_code == 200
+    cleared = await client.patch(f"/tasks/{task_id}", json={"due_date": None})
+    assert cleared.status_code == 200
+
+    naive_update = await client.patch(
+        f"/tasks/{task_id}", json={"due_date": "2026-12-12T12:00:00"}
+    )
+    assert naive_update.status_code == 422
+
+
 async def test_team_lead_cannot_assign_task_to_worker_outside_team(
     client: AsyncClient, db: AsyncSession
 ) -> None:

@@ -1,0 +1,8 @@
+# Только для изолированного нагрузочного стенда: суммарно 2 CPU / 4 GiB.
+services:
+  backend:
+    cpus: 1.0
+    mem_limit: 2g
+  postgres:
+    cpus: 1.0
+    mem_limit: 2g

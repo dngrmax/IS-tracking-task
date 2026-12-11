@@ -53,7 +53,9 @@ server/
 │   ├── env.py
 │   └── versions/0001_initial.py, 0002_teams.py
 ├── tests/                          # pytest: auth, tasks, teams, websocket
-├── docker-compose.yml               # PostgreSQL в контейнере
+├── docker-compose.yml               # PostgreSQL и backend в контейнерах
+├── Dockerfile                        # образ backend
+├── docker-entrypoint.sh              # миграции, seed администратора, запуск uvicorn
 ├── alembic.ini
 ├── pyproject.toml
 ├── .env.example
@@ -328,6 +330,10 @@ JWT никогда не передаётся в query string и не сохра�
 - **Регистрация соединения**: после успешной проверки `ConnectionManager.connect(user_id, ws)`
   добавляет сокет в `dict[user_id, set[WebSocket]]` — один пользователь может иметь несколько
   открытых вкладок/сессий одновременно.
+- **Истечение токена**: после авторизации отдельный таймер закрывает только соединение,
+  открытое с этим JWT, кодом `4401` в момент `exp`. Другие действующие соединения
+  пользователя остаются открытыми. Соединение с PostgreSQL освобождается до
+  долгого ожидания WebSocket; таймер отменяется при отключении клиента.
 - **События**:
 
   | Событие                          | Кто получает                                   |
@@ -427,18 +433,23 @@ alembic upgrade head
 
 ---
 
-## 10. PostgreSQL (Docker)
+## 10. Docker Compose: PostgreSQL и backend
 
-`docker-compose.yml` поднимает только PostgreSQL — backend запускается локально и подключается
-к контейнеру по `localhost`.
+`docker-compose.yml` собирает и запускает PostgreSQL и backend. Backend подключается к базе
+по имени сервиса `postgres`, применяет миграции, создаёт первоначального администратора и
+запускает uvicorn от непривилегированного пользователя.
 
 ```bash
-docker compose up -d postgres
+export JWT_SECRET='замените-на-длинный-секрет'
+export ADMIN_PASSWORD='замените-на-пароль-администратора'
+docker compose up -d --build
 docker compose ps        # дождаться healthy
 ```
 
 Переменные `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` берутся из `.env` (см.
-`.env.example`), данные сохраняются в именованном volume `postgres_data`.
+`.env.example`), данные сохраняются в именованном volume `postgres_data`. Адрес backend
+на хосте задаётся `BACKEND_PORT` (по умолчанию `8000`). Для backend обязательны
+`JWT_SECRET` и `ADMIN_PASSWORD`; Compose завершится с ошибкой, если они не заданы.
 
 ---
 
@@ -451,9 +462,16 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-docker compose up -d postgres   # поднять PostgreSQL
-alembic upgrade head            # применить миграции (создаст таблицы + справочники ролей/статусов)
-python -m app.seed.seed_admin   # создать администратора (ничего не делает, если он уже есть)
+docker compose up -d --build    # собрать и поднять PostgreSQL и backend
+docker compose logs -f backend  # миграции и запуск видны в логах
+```
+
+Для локального запуска без контейнера backend по-прежнему можно запустить вручную:
+
+```bash
+docker compose up -d postgres   # поднять только PostgreSQL
+alembic upgrade head            # применить миграции
+python -m app.seed.seed_admin   # создать администратора
 python -m app.seed.seed_demo_data   # засеять тестовые данные для статистики (опционально, идемпотентно)
 
 uvicorn app.main:app --reload   # запустить backend, http://localhost:8000
@@ -466,7 +484,7 @@ uvicorn app.main:app --reload   # запустить backend, http://localhost:8
 Запуск тестов (требуется поднятый PostgreSQL и отдельная база `task_tracker_test`):
 
 ```bash
-docker exec -it task_tracker_postgres psql -U task_tracker -d task_tracker -c \
+docker compose exec postgres psql -U task_tracker -d task_tracker -c \
   "CREATE DATABASE task_tracker_test;"
 pytest
 ```
@@ -477,7 +495,7 @@ pytest
 
 | Метод и путь                | Доступ                    | Назначение                                   |
 |------------------------------|----------------------------|-----------------------------------------------|
-| `POST /auth/register`        | публичный                  | регистрация, статус PENDING                   |
+| `POST /auth/register`        | публичный                  | регистрация, статус PENDING; требуется `personal_data_consent: true` |
 | `POST /auth/login`           | публичный (APPROVED-only)  | вход, выдача JWT в cookie                      |
 | `POST /auth/logout`          | авторизован                | завершение сессии                              |
 | `GET /auth/me`                | авторизован                | данные текущего пользователя                   |
@@ -534,5 +552,25 @@ pytest
   для маршрутов, доступных нескольким ролям с разной видимостью данных (задачи).
 - **Секреты**: `.env` в `.gitignore`, в репозитории только `.env.example` с плейсхолдерами.
 - **Ошибки**: единообразный формат `{"detail": "..."}` для 400/401/403/404/409 через доменные
-  исключения (`app/core/exceptions.py`) и глобальные обработчики в `app/main.py`; 422 —
-  стандартная валидация Pydantic/FastAPI.
+  исключения (`app/core/exceptions.py`) и глобальные обработчики в `app/main.py`; ошибки
+  валидации возвращаются как HTTP 422 с безопасными сообщениями на русском языке.
+
+Даты и время в `due_date`, `date_from` и `date_to` должны передаваться в ISO 8601
+с указанием часового пояса (например, `2026-12-11T15:00:00+03:00` или с суффиксом `Z`).
+Наивные даты без часового пояса отклоняются с HTTP 422.
+
+Регистрация принимает обязательное поле `personal_data_consent`. Сервер принимает заявку
+только при значении `true`; наличие одного лишь флажка в интерфейсе клиента не считается
+достаточным.
+
+## 14. Резервное копирование
+
+`python3 scripts/install_backups.py --dry-run` показывает systemd user service
+и timer без установки. Для установки на сервере с настроенным `server/.env`
+запустите `python3 scripts/install_backups.py`.
+
+Расписание — ежедневно в 03:00 по Москве, хранение — 30 завершённых копий,
+полная проверка восстановления — каждая пятая копия. Проверка выполняется
+в отдельном контейнере PostgreSQL; рабочая БД не перезаписывается.
+Установка таймера, linger, ручные запуски и диагностика описаны в
+[scripts/BACKUPS.md](scripts/BACKUPS.md).

@@ -1,11 +1,11 @@
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 
 @pytest.fixture(scope="session", autouse=True)
-def qt_application() -> QCoreApplication:
-    """QObject-сигналы (Session, WebSocketClient) требуют существующий Qt event loop object."""
-    app = QCoreApplication.instance()
+def qt_application() -> QApplication:
+    """Единое Qt-приложение для сигналов и тестов экранных форм."""
+    app = QApplication.instance()
     if app is None:
-        app = QCoreApplication([])
+        app = QApplication([])
     return app

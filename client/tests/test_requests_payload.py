@@ -1,10 +1,19 @@
 from app.models.dto import RoleCode, TaskStatusCode
 from app.models.requests import (
+    RegisterRequest,
     TaskCreateRequest,
     build_task_update_payload,
     build_team_update_payload,
     build_user_update_payload,
 )
+
+
+def test_registration_payload_includes_explicit_consent() -> None:
+    request = RegisterRequest(
+        email="worker@example.com", login="worker", password="password123",
+        password_confirmation="password123", personal_data_consent=True,
+    )
+    assert request.to_dict()["personal_data_consent"] is True
 
 
 def test_task_update_payload_omits_unset_fields() -> None:
