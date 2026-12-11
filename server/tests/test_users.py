@@ -105,12 +105,15 @@ async def test_user_changes_are_sent_to_admins_and_user(
 
     sent: list[tuple[str, set[int]]] = []
     disconnected: list[int] = []
+    sequence: list[str] = []
 
     async def fake_send_to_users(user_ids: list[int], message: dict) -> None:
         sent.append((message["event"], set(user_ids)))
+        sequence.append("event")
 
     async def fake_disconnect_user(user_id: int, code: int = 4403) -> None:
         disconnected.append(user_id)
+        sequence.append("disconnect")
 
     monkeypatch.setattr(connection_manager, "send_to_users", fake_send_to_users)
     monkeypatch.setattr(connection_manager, "disconnect_user", fake_disconnect_user)
@@ -120,8 +123,37 @@ async def test_user_changes_are_sent_to_admins_and_user(
     event, recipients = sent[-1]
     assert event == "user.updated"
     assert {admin.id, worker.id} <= recipients
+    assert disconnected == [worker.id]
+    assert sequence[:2] == ["event", "disconnect"]
 
     assert (await client.delete(f"/users/{worker.id}")).status_code == 200
+    assert disconnected == [worker.id, worker.id]
+
+
+async def test_unchanged_role_does_not_disconnect_websocket(
+    client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = await create_user(
+        db, login="admin_same_role", email="admin_same_role@example.com",
+        password="password123", role_code=RoleCode.ADMIN,
+    )
+    worker = await create_user(
+        db, login="worker_same_role", email="worker_same_role@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    disconnected: list[int] = []
+
+    async def fake_disconnect_user(user_id: int, code: int = 4403) -> None:
+        disconnected.append(user_id)
+
+    monkeypatch.setattr(connection_manager, "disconnect_user", fake_disconnect_user)
+    await _login(client, admin.login)
+    response = await client.patch(f"/users/{worker.id}", json={"role_code": "WORKER"})
+    assert response.status_code == 200
+    assert disconnected == []
+
+    deactivated = await client.patch(f"/users/{worker.id}", json={"is_active": False})
+    assert deactivated.status_code == 200
     assert disconnected == [worker.id]
 
 

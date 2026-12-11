@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, StrictBool, field_validator, model_validator
 
 from app.schemas.user import UserRead
 
@@ -8,6 +8,14 @@ class RegisterRequest(BaseModel):
     login: str
     password: str
     password_confirmation: str
+    personal_data_consent: StrictBool
+
+    @field_validator("personal_data_consent")
+    @classmethod
+    def consent_must_be_given(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Необходимо дать согласие на обработку персональных данных")
+        return value
 
     @field_validator("login")
     @classmethod

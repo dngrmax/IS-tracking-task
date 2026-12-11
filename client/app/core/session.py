@@ -14,6 +14,7 @@ class Session(QObject):
     logged_in = Signal(object)  # UserDto
     logged_out = Signal()
     user_updated = Signal(object)  # UserDto
+    unauthorized = Signal(object, str, str, int)  # session, path, cookie, generation
 
     def __init__(self) -> None:
         super().__init__()
@@ -40,3 +41,6 @@ class Session(QObject):
             return
         self._current_user = None
         self.logged_out.emit()
+
+    def notify_unauthorized(self, path: str, cookie: str, generation: int) -> None:
+        self.unauthorized.emit(self, path, cookie, generation)

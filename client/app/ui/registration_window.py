@@ -105,7 +105,8 @@ class RegistrationWindow(QWidget):
 
         self._set_busy(True)
         request = RegisterRequest(
-            email=email, login=login, password=password, password_confirmation=password_confirmation
+            email=email, login=login, password=password, password_confirmation=password_confirmation,
+            personal_data_consent=self._consent_checkbox.isChecked(),
         )
         run_async(
             self._context.thread_pool,

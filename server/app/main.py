@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -58,6 +59,39 @@ def _error_handler(status_code: int):
 
 for exc_type, status_code in _ERROR_STATUS_CODES.items():
     app.add_exception_handler(exc_type, _error_handler(status_code))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Возвращает безопасные и понятные пользователю сообщения валидации."""
+    details: list[dict[str, object]] = []
+    for error in exc.errors():
+        error_type = str(error.get("type", ""))
+        location = [str(item) for item in error.get("loc", ())]
+        field_name = location[-1] if location else ""
+        if field_name == "email" and error_type == "value_error":
+            message = "Введите корректный адрес электронной почты"
+        elif error_type == "missing":
+            message = "Поле обязательно для заполнения"
+        elif error_type in {"value_error", "assertion_error"}:
+            context = error.get("ctx") or {}
+            original = context.get("error") if isinstance(context, dict) else None
+            message = str(original) if isinstance(original, ValueError) else "Некорректное значение поля"
+        elif error_type in {"value_error.email", "string_pattern_mismatch"}:
+            message = "Введите корректный адрес электронной почты"
+        elif (
+            error_type in {"datetime_type", "datetime_parsing", "date_from_datetime_parsing"}
+            or "datetime" in error_type
+        ):
+            message = "Введите дату и время в формате ISO 8601 с указанием часового пояса"
+        elif error_type == "bool_type":
+            message = "Укажите логическое значение"
+        elif error_type in {"greater_than_equal", "less_than_equal", "greater_than", "less_than"}:
+            message = "Значение находится вне допустимого диапазона"
+        else:
+            message = "Некорректное значение поля"
+        details.append({"loc": location, "msg": message, "type": error_type})
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 app.include_router(auth.router)

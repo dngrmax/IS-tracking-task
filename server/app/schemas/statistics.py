@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class PeriodFilter(StrEnum):
@@ -24,6 +24,13 @@ class PeriodQuery(BaseModel):
     date_from: datetime | None = None
     date_to: datetime | None = None
     utc_offset_minutes: int = Field(default=0, ge=-720, le=840)
+
+    @field_validator("date_from", "date_to")
+    @classmethod
+    def dates_must_have_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Дата и время должны содержать часовой пояс")
+        return value
 
 
 class StatisticsSummary(BaseModel):

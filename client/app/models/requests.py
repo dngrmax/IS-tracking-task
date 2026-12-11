@@ -42,13 +42,15 @@ class RegisterRequest:
     login: str
     password: str
     password_confirmation: str
+    personal_data_consent: bool
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> dict[str, JsonValue]:
         return {
             "email": self.email,
             "login": self.login,
             "password": self.password,
             "password_confirmation": self.password_confirmation,
+            "personal_data_consent": self.personal_data_consent,
         }
 
 

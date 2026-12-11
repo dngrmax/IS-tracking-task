@@ -37,7 +37,8 @@ class AppContext:
 
     @staticmethod
     def create(settings: Settings) -> "AppContext":
-        http_client = HttpClient(settings)
+        session = Session()
+        http_client = HttpClient(settings, on_unauthorized=session.notify_unauthorized)
         return AppContext(
             settings=settings,
             http_client=http_client,
@@ -46,7 +47,7 @@ class AppContext:
             users_api=UsersApi(http_client),
             teams_api=TeamsApi(http_client),
             statistics_api=StatisticsApi(http_client),
-            session=Session(),
+            session=session,
             ws_client=WebSocketClient(settings),
             thread_pool=QThreadPool.globalInstance(),
         )

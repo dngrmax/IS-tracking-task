@@ -151,6 +151,7 @@ class ServerConnectionDialog(QDialog):
         self._url_edit.setEnabled(not busy)
         self._check_button.setEnabled(not busy)
         self._connect_button.setEnabled(not busy)
+        self._cancel_button.setEnabled(not busy)
         self._connect_button.setText("Проверка..." if busy else "Подключиться")
 
     def _show_status(self, message: str, tone: str) -> None:

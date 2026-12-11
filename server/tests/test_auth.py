@@ -17,6 +17,7 @@ async def test_register_creates_pending_user(client: AsyncClient) -> None:
             "login": "new_worker",
             "password": "password123",
             "password_confirmation": "password123",
+            "personal_data_consent": True,
         },
     )
 
@@ -32,10 +33,55 @@ async def test_register_rejects_mismatched_passwords(client: AsyncClient) -> Non
             "login": "mismatch_user",
             "password": "password123",
             "password_confirmation": "different123",
+            "personal_data_consent": True,
         },
     )
 
     assert response.status_code == 422
+
+
+async def test_register_requires_personal_data_consent(client: AsyncClient) -> None:
+    payload = {
+        "email": "no-consent@example.com",
+        "login": "no_consent_user",
+        "password": "password123",
+        "password_confirmation": "password123",
+    }
+    missing = await client.post("/auth/register", json=payload)
+    assert missing.status_code == 422
+
+    declined = await client.post(
+        "/auth/register", json={**payload, "personal_data_consent": False}
+    )
+    assert declined.status_code == 422
+
+    for invalid in ("true", 1, 0):
+        response = await client.post(
+            "/auth/register", json={**payload, "personal_data_consent": invalid}
+        )
+        assert response.status_code == 422
+
+
+async def test_validation_errors_are_safe_and_russian(client: AsyncClient) -> None:
+    response = await client.post(
+        "/auth/register",
+        json={
+            "email": "not-an-email",
+            "login": "ab",
+            "password": "short",
+            "password_confirmation": "short",
+            "personal_data_consent": True,
+        },
+    )
+    assert response.status_code == 422
+    body = response.json()
+    serialized = str(body)
+    assert "value is not a valid email" not in serialized
+    assert "Value error" not in serialized
+    assert "input" not in serialized
+    assert any("корректный адрес" in item["msg"] for item in body["detail"])
+    email_error = next(item for item in body["detail"] if item["loc"][-1] == "email")
+    assert email_error["loc"] == ["body", "email"]
 
 
 async def test_pending_user_cannot_login(client: AsyncClient, db: AsyncSession) -> None:

@@ -527,3 +527,38 @@ async def test_utc_offset_is_validated(client: AsyncClient, db: AsyncSession) ->
     response = await client.get("/statistics/me", params={"period": "WEEK", "utc_offset_minutes": 10000})
 
     assert response.status_code == 422
+
+
+async def test_custom_statistics_dates_require_timezone(client: AsyncClient, db: AsyncSession) -> None:
+    worker = await create_user(
+        db, login="worker_stats_timezone", email="worker_stats_timezone@example.com",
+        password="password123", role_code=RoleCode.WORKER,
+    )
+    await _login(client, worker.login)
+
+    naive_from = await client.get(
+        "/statistics/me", params={"period": "CUSTOM", "date_from": "2026-12-01T00:00:00"}
+    )
+    assert naive_from.status_code == 422
+    assert "часовой пояс" in naive_from.json()["detail"][0]["msg"]
+    assert naive_from.json()["detail"][0]["loc"] == ["query", "date_from"]
+
+    naive_to = await client.get(
+        "/statistics/me",
+        params={
+            "period": "CUSTOM",
+            "date_from": "2026-12-01T00:00:00Z",
+            "date_to": "2026-12-11T00:00:00",
+        },
+    )
+    assert naive_to.status_code == 422
+
+    valid = await client.get(
+        "/statistics/me",
+        params={
+            "period": "CUSTOM",
+            "date_from": "2026-12-01T00:00:00+03:00",
+            "date_to": "2026-12-11T00:00:00Z",
+        },
+    )
+    assert valid.status_code == 200

@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMessageBox,
     QPushButton,
     QTabWidget,
     QVBoxLayout,
@@ -35,7 +34,9 @@ from app.workers.network_worker import run_async
 
 
 class MainWindow(QMainWindow):
+    logout_started = Signal()
     logout_finished = Signal()
+    session_invalidated = Signal(str)
 
     def __init__(self, context: AppContext, user: UserDto, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -134,9 +135,10 @@ class MainWindow(QMainWindow):
             )
         else:
             return
-        # Набор вкладок и прав зависит от роли — проще и надёжнее перелогиниться.
-        QMessageBox.information(self, "Учётная запись изменена", message)
-        self._on_logout()
+        # Набор вкладок и прав зависит от роли. Контроллер завершит сессию
+        # через общий путь, чтобы закрытие WS не показало второе уведомление.
+        self._context.ws_client.stop()
+        self.session_invalidated.emit(message)
 
     def _on_ws_connected(self) -> None:
         self._connection_label.setText("Соединение: подключено")
@@ -174,7 +176,9 @@ class MainWindow(QMainWindow):
                 pass  # уже отключено
 
     def _on_logout(self) -> None:
+        self.logout_started.emit()
         self._disconnect_websocket()
+        self._context.ws_client.stop()
         self.setEnabled(False)
         run_async(
             self._context.thread_pool,
