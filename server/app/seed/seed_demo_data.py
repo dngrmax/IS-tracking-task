@@ -51,17 +51,18 @@ from datetime import datetime, timedelta, timezone
 from app.core.logging import configure_logging, get_logger
 from app.core.security import hash_password
 from app.db.session import async_session_factory
-from app.models.enums import RoleCode, TaskStatusCode
+from app.models.enums import RoleCode, TaskStatusCode, UserStatusCode
 from app.models.role import Role
 from app.models.task import Task
 from app.models.task_status import TaskStatus
 from app.models.team import Team
 from app.models.team_membership import TeamMembership
-from app.models.user import User, UserStatus
+from app.models.user import User
 from app.repositories.role_repository import RoleRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.user_status_repository import UserStatusRepository
 
 logger = get_logger(__name__)
 
@@ -138,11 +139,15 @@ async def seed_demo_data() -> None:
         rng = random.Random(1337)
         title_cycle = iter(_cycle(_TASK_TITLE_POOL, rng))
 
+        registration_statuses = {
+            code: await UserStatusRepository(db).get_by_code(code) for code in UserStatusCode
+        }
+
         def make_user(
             login: str,
             role: Role,
             *,
-            status: UserStatus = UserStatus.APPROVED,
+            status: UserStatusCode = UserStatusCode.APPROVED,
             is_active: bool = True,
         ) -> User:
             user = User(
@@ -150,7 +155,7 @@ async def seed_demo_data() -> None:
                 login=login,
                 password_hash=password_hash,
                 role_id=role.id,
-                status=status,
+                registration_status=registration_statuses[status],
                 is_active=is_active,
             )
             db.add(user)
@@ -210,8 +215,8 @@ async def seed_demo_data() -> None:
         worker_no_due_date = make_user(_login("no_due_date"), worker_role)
         worker_long_title = make_user(_login("long_title"), worker_role)
         worker_inactive = make_user(_login("inactive"), worker_role, is_active=False)
-        make_user(_login("pending"), worker_role, status=UserStatus.PENDING)
-        make_user(_login("rejected"), worker_role, status=UserStatus.REJECTED)
+        make_user(_login("pending"), worker_role, status=UserStatusCode.PENDING)
+        make_user(_login("rejected"), worker_role, status=UserStatusCode.REJECTED)
 
         # Логин ровно на границах RegisterRequest.login_must_be_reasonable (3..50).
         # login_min не идёт через _login() — с длинным _PREFIX 3-символьный логин

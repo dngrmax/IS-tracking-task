@@ -2,8 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.enums import RoleCode
-from app.models.user import UserStatus
+from app.models.enums import RoleCode, UserStatusCode
 
 
 class RoleRead(BaseModel):
@@ -21,7 +20,7 @@ class UserRead(BaseModel):
     email: str
     login: str
     role: RoleRead
-    status: UserStatus
+    status: UserStatusCode
     is_active: bool
     created_at: datetime
 
@@ -40,7 +39,7 @@ class UserBrief(BaseModel):
     login: str
     email: str
     is_active: bool
-    status: UserStatus
+    status: UserStatusCode
 
 
 class UserUpdateByAdmin(BaseModel):

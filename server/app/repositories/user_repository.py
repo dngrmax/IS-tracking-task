@@ -2,9 +2,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.enums import RoleCode
+from app.models.enums import RoleCode, UserStatusCode
 from app.models.role import Role
-from app.models.user import User, UserStatus
+from app.models.user import User
+from app.models.user_status import UserStatus
 
 
 class UserRepository:
@@ -26,10 +27,10 @@ class UserRepository:
         result = await self._db.execute(self._base_query().where(User.email == email))
         return result.scalar_one_or_none()
 
-    async def list_all(self, status: UserStatus | None = None) -> list[User]:
+    async def list_all(self, status: UserStatusCode | None = None) -> list[User]:
         query = self._base_query().order_by(User.id)
         if status is not None:
-            query = query.where(User.status == status)
+            query = query.join(User.registration_status).where(UserStatus.code == status.value)
         result = await self._db.execute(query)
         return list(result.scalars().all())
 

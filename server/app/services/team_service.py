@@ -1,9 +1,9 @@
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.logging import get_logger
-from app.models.enums import RoleCode
+from app.models.enums import RoleCode, UserStatusCode
 from app.models.team import Team
 from app.models.team_membership import TeamMembership
-from app.models.user import User, UserStatus
+from app.models.user import User
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.team import TeamCreate, TeamUpdate
@@ -137,5 +137,5 @@ class TeamService:
         подтверждённого пользователя — клиент скрывает остальных в
         комбобоксах, реальная проверка здесь, на сервере.
         """
-        if not user.is_active or user.status != UserStatus.APPROVED:
+        if not user.is_active or user.status != UserStatusCode.APPROVED:
             raise BadRequestError("Можно выбрать только активного подтверждённого пользователя")

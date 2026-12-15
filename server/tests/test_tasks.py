@@ -2,8 +2,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import RoleCode
-from app.models.user import UserStatus
+from app.models.enums import RoleCode, UserStatusCode
 from app.websocket.manager import connection_manager
 from tests.conftest import create_team, create_user
 
@@ -516,7 +515,7 @@ async def test_create_task_rejects_rejected_assignee(client: AsyncClient, db: As
         email="worker_rejected@example.com",
         password="password123",
         role_code=RoleCode.WORKER,
-        status=UserStatus.REJECTED,
+        status=UserStatusCode.REJECTED,
     )
 
     await _login(client, admin.login)
@@ -731,7 +730,7 @@ async def test_create_task_rejects_pending_assignee(client: AsyncClient, db: Asy
     )
     pending = await create_user(
         db, login="pending_assignee", email="pending_assignee@example.com",
-        password="password123", role_code=RoleCode.WORKER, status=UserStatus.PENDING,
+        password="password123", role_code=RoleCode.WORKER, status=UserStatusCode.PENDING,
     )
 
     await _login(client, admin.login)

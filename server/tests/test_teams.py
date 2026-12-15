@@ -2,8 +2,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import RoleCode
-from app.models.user import UserStatus
+from app.models.enums import RoleCode, UserStatusCode
 from tests.conftest import create_team, create_user
 
 pytestmark = pytest.mark.asyncio
@@ -264,7 +263,7 @@ async def test_add_member_rejects_rejected_user(client: AsyncClient, db: AsyncSe
     )
     rejected_worker = await create_user(
         db, login="worker_add_rejected", email="worker_add_rejected@example.com",
-        password="password123", role_code=RoleCode.WORKER, status=UserStatus.REJECTED,
+        password="password123", role_code=RoleCode.WORKER, status=UserStatusCode.REJECTED,
     )
     team = await create_team(db, name="Add Rejected Team", team_lead_id=team_lead.id)
 
@@ -328,7 +327,7 @@ async def test_add_member_rejects_pending_user(client: AsyncClient, db: AsyncSes
     )
     pending_worker = await create_user(
         db, login="pending_for_team", email="pending_for_team@example.com",
-        password="password123", role_code=RoleCode.WORKER, status=UserStatus.PENDING,
+        password="password123", role_code=RoleCode.WORKER, status=UserStatusCode.PENDING,
     )
     team = await create_team(db, name="Add Pending Team", team_lead_id=team_lead.id)
 

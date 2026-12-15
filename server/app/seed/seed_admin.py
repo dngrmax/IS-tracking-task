@@ -13,10 +13,11 @@ from app.core.config import settings
 from app.core.logging import configure_logging, get_logger
 from app.core.security import hash_password
 from app.db.session import async_session_factory
-from app.models.enums import RoleCode
-from app.models.user import User, UserStatus
+from app.models.enums import RoleCode, UserStatusCode
+from app.models.user import User
 from app.repositories.role_repository import RoleRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.user_status_repository import UserStatusRepository
 
 logger = get_logger(__name__)
 
@@ -50,7 +51,7 @@ async def seed_admin() -> None:
             login=settings.admin_login,
             password_hash=hash_password(settings.admin_password),
             role_id=admin_role.id,
-            status=UserStatus.APPROVED,
+            registration_status=await UserStatusRepository(db).get_by_code(UserStatusCode.APPROVED),
             is_active=True,
         )
         users.add(admin)

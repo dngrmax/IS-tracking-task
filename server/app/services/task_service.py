@@ -2,9 +2,9 @@ from datetime import datetime, timezone
 
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.core.logging import get_logger
-from app.models.enums import RoleCode, TaskStatusCode
+from app.models.enums import RoleCode, TaskStatusCode, UserStatusCode
 from app.models.task import Task
-from app.models.user import User, UserStatus
+from app.models.user import User
 from app.repositories.task_repository import TaskRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
@@ -236,7 +236,7 @@ class TaskService:
 
         клиент скрывает остальных в списке выбора, но реальная проверка здесь.
         """
-        if not user.is_active or user.status != UserStatus.APPROVED:
+        if not user.is_active or user.status != UserStatusCode.APPROVED:
             raise BadRequestError("Исполнителем может быть только активный подтверждённый пользователь")
 
     async def _set_status(self, task: Task, status_code: TaskStatusCode) -> None:

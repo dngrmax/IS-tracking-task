@@ -4,9 +4,9 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import RoleCode
+from app.models.enums import RoleCode, UserStatusCode
 from app.models.role import Role
-from app.models.user import User, UserStatus
+from app.models.user import User
 from app.websocket.manager import connection_manager
 from tests.conftest import create_team, create_user
 
@@ -25,7 +25,7 @@ async def test_rejected_registration_can_be_approved_again(client: AsyncClient, 
     )
     rejected = await create_user(
         db, login="rejected_reapprove", email="rejected_reapprove@example.com",
-        password="password123", role_code=RoleCode.WORKER, status=UserStatus.REJECTED,
+        password="password123", role_code=RoleCode.WORKER, status=UserStatusCode.REJECTED,
     )
 
     await _login(client, admin.login)
@@ -203,3 +203,24 @@ async def test_database_rejects_promoting_to_admin(db: AsyncSession) -> None:
 
     with pytest.raises(IntegrityError):
         await db.execute(update(User).where(User.id == worker.id).values(role_id=admin_role_id))
+
+
+async def test_registration_status_filter_and_decisions(client: AsyncClient, db: AsyncSession) -> None:
+    admin = await create_user(
+        db, login="staff", email="staff@example.com", password="password123", role_code=RoleCode.ADMIN,
+    )
+    applicant = await create_user(
+        db, login="pending", email="pending@example.com", password="password123",
+        role_code=RoleCode.WORKER, status=UserStatusCode.PENDING,
+    )
+    await _login(client, admin.login)
+    for code, action in [("PENDING", None), ("REJECTED", "reject"), ("APPROVED", "approve")]:
+        if action:
+            result = await client.post(f"/users/{applicant.id}/{action}")
+            assert result.status_code == 200
+            assert result.json()["status"] == code
+        response = await client.get("/users", params={"status_filter": code})
+        assert response.status_code == 200
+        rows = response.json()
+        assert applicant.id in {row["id"] for row in rows}
+        assert all(row["status"] == code and "status_id" not in row for row in rows)

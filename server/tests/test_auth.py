@@ -2,8 +2,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import RoleCode
-from app.models.user import UserStatus
+from app.models.enums import RoleCode, UserStatusCode
 from tests.conftest import create_user
 
 pytestmark = pytest.mark.asyncio
@@ -91,7 +90,7 @@ async def test_pending_user_cannot_login(client: AsyncClient, db: AsyncSession) 
         email="pending_user@example.com",
         password="password123",
         role_code=RoleCode.WORKER,
-        status=UserStatus.PENDING,
+        status=UserStatusCode.PENDING,
     )
 
     response = await client.post(
@@ -110,7 +109,7 @@ async def test_approved_user_can_login_and_receives_session_cookie(
         email="approved_user@example.com",
         password="password123",
         role_code=RoleCode.WORKER,
-        status=UserStatus.APPROVED,
+        status=UserStatusCode.APPROVED,
     )
 
     response = await client.post(
@@ -134,7 +133,7 @@ async def test_me_returns_current_user_after_login(client: AsyncClient, db: Asyn
         email="me_user@example.com",
         password="password123",
         role_code=RoleCode.WORKER,
-        status=UserStatus.APPROVED,
+        status=UserStatusCode.APPROVED,
     )
     await client.post("/auth/login", json={"login": "me_user", "password": "password123"})
 
@@ -151,7 +150,7 @@ async def test_logout_clears_session(client: AsyncClient, db: AsyncSession) -> N
         email="logout_user@example.com",
         password="password123",
         role_code=RoleCode.WORKER,
-        status=UserStatus.APPROVED,
+        status=UserStatusCode.APPROVED,
     )
     await client.post("/auth/login", json={"login": "logout_user", "password": "password123"})
 

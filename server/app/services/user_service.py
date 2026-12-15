@@ -1,10 +1,11 @@
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.core.logging import get_logger
-from app.models.enums import RoleCode
-from app.models.user import User, UserStatus
+from app.models.enums import RoleCode, UserStatusCode
+from app.models.user import User
 from app.repositories.role_repository import RoleRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.user_status_repository import UserStatusRepository
 from app.schemas.user import UserRead, UserUpdateByAdmin
 from app.schemas.ws import (
     UserEventData,
@@ -38,19 +39,21 @@ class UserService:
         self,
         user_repository: UserRepository,
         role_repository: RoleRepository,
+        statuses: UserStatusRepository,
         team_repository: TeamRepository,
         connection_manager: ConnectionManager,
     ) -> None:
         self._users = user_repository
         self._roles = role_repository
+        self._statuses = statuses
         self._teams = team_repository
         self._ws = connection_manager
 
-    async def list_users(self, status: UserStatus | None = None) -> list[User]:
+    async def list_users(self, status: UserStatusCode | None = None) -> list[User]:
         return await self._users.list_all(status=status)
 
     async def list_pending(self) -> list[User]:
-        return await self._users.list_all(status=UserStatus.PENDING)
+        return await self._users.list_all(status=UserStatusCode.PENDING)
 
     async def get_user(self, user_id: int) -> User:
         user = await self._users.get_by_id(user_id)
@@ -61,10 +64,10 @@ class UserService:
     async def approve_registration(self, user_id: int) -> User:
         """Подтвердить можно и ожидающую, и ранее отклонённую заявку."""
         user = await self.get_user(user_id)
-        if user.status == UserStatus.APPROVED:
+        if user.status == UserStatusCode.APPROVED:
             raise BadRequestError("Регистрация уже подтверждена")
 
-        user.status = UserStatus.APPROVED
+        user.registration_status = await self._statuses.get_by_code(UserStatusCode.APPROVED)
         await self._users.commit()
         await self._users.refresh(user)
 
@@ -74,10 +77,10 @@ class UserService:
 
     async def reject_registration(self, user_id: int) -> User:
         user = await self.get_user(user_id)
-        if user.status != UserStatus.PENDING:
+        if user.status != UserStatusCode.PENDING:
             raise BadRequestError("Отклонить можно только заявку, ожидающую подтверждения")
 
-        user.status = UserStatus.REJECTED
+        user.registration_status = await self._statuses.get_by_code(UserStatusCode.REJECTED)
         await self._users.commit()
         await self._users.refresh(user)
 

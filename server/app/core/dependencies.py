@@ -15,6 +15,7 @@ from app.repositories.task_repository import TaskRepository
 from app.repositories.task_status_repository import TaskStatusRepository
 from app.repositories.team_repository import TeamRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.user_status_repository import UserStatusRepository
 from app.services.auth_service import AuthService
 from app.services.statistics_service import StatisticsService
 from app.services.task_service import TaskService
@@ -31,14 +32,16 @@ def get_auth_service(
     db: AsyncSession = Depends(get_db_session),
     manager: ConnectionManager = Depends(get_connection_manager),
 ) -> AuthService:
-    return AuthService(UserRepository(db), RoleRepository(db), manager)
+    return AuthService(UserRepository(db), RoleRepository(db), UserStatusRepository(db), manager)
 
 
 def get_user_service(
     db: AsyncSession = Depends(get_db_session),
     manager: ConnectionManager = Depends(get_connection_manager),
 ) -> UserService:
-    return UserService(UserRepository(db), RoleRepository(db), TeamRepository(db), manager)
+    return UserService(
+        UserRepository(db), RoleRepository(db), UserStatusRepository(db), TeamRepository(db), manager
+    )
 
 
 def get_task_service(

@@ -15,12 +15,14 @@ from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import app
-from app.models.enums import RoleCode, TaskStatusCode
+from app.models.enums import RoleCode, TaskStatusCode, UserStatusCode
 from app.models.role import Role
 from app.models.task_status import TaskStatus
 from app.models.team import Team
 from app.models.team_membership import TeamMembership
-from app.models.user import User, UserStatus
+from app.models.user import User
+from app.models.user_status import UserStatus
+from app.repositories.user_status_repository import UserStatusRepository
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://task_tracker:change_me@localhost:5432/task_tracker_test"
@@ -39,6 +41,9 @@ async def _prepare_database() -> AsyncGenerator[None, None]:
     async with TestSessionFactory() as session:
         session.add_all(
             [
+                UserStatus(code="PENDING", name="Ожидает подтверждения"),
+                UserStatus(code="APPROVED", name="Подтверждена"),
+                UserStatus(code="REJECTED", name="Отклонена"),
                 Role(code=RoleCode.WORKER.value, name="Сотрудник"),
                 Role(code=RoleCode.TEAM_LEAD.value, name="Тимлид"),
                 Role(code=RoleCode.ADMIN.value, name="Администратор"),
@@ -93,7 +98,7 @@ async def create_user(
     email: str,
     password: str,
     role_code: RoleCode,
-    status: UserStatus = UserStatus.APPROVED,
+    status: UserStatusCode = UserStatusCode.APPROVED,
     is_active: bool = True,
 ) -> User:
     role = (await db.execute(select(Role).where(Role.code == role_code.value))).scalar_one()
@@ -102,7 +107,7 @@ async def create_user(
         email=email,
         password_hash=hash_password(password),
         role_id=role.id,
-        status=status,
+        registration_status=await UserStatusRepository(db).get_by_code(status),
         is_active=is_active,
     )
     db.add(user)

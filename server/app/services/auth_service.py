@@ -1,10 +1,11 @@
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.logging import get_logger
 from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
-from app.models.enums import RoleCode
-from app.models.user import User, UserStatus
+from app.models.enums import RoleCode, UserStatusCode
+from app.models.user import User
 from app.repositories.role_repository import RoleRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.user_status_repository import UserStatusRepository
 from app.schemas.auth import RegisterRequest, RegisterResponse
 from app.schemas.user import UserRead
 from app.schemas.ws import UserEventData, UserRegistrationPendingEvent
@@ -18,10 +19,12 @@ class AuthService:
         self,
         user_repository: UserRepository,
         role_repository: RoleRepository,
+        statuses: UserStatusRepository,
         connection_manager: ConnectionManager,
     ) -> None:
         self._users = user_repository
         self._roles = role_repository
+        self._statuses = statuses
         self._ws = connection_manager
 
     async def register(self, data: RegisterRequest) -> RegisterResponse:
@@ -39,7 +42,7 @@ class AuthService:
             login=data.login,
             password_hash=hash_password(data.password),
             role_id=worker_role.id,
-            status=UserStatus.PENDING,
+            registration_status=await self._statuses.get_by_code(UserStatusCode.PENDING),
         )
         self._users.add(user)
         await self._users.flush()
@@ -60,9 +63,9 @@ class AuthService:
             logger.info("Неудачная попытка входа: login=%s", login)
             raise UnauthorizedError("Неверный логин или пароль")
 
-        if user.status == UserStatus.PENDING:
+        if user.status == UserStatusCode.PENDING:
             raise ForbiddenError("Регистрация ещё не подтверждена администратором")
-        if user.status == UserStatus.REJECTED:
+        if user.status == UserStatusCode.REJECTED:
             raise ForbiddenError("Регистрация отклонена администратором")
         if not user.is_active:
             raise ForbiddenError("Учётная запись деактивирована")

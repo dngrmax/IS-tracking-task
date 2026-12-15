@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
 
 from app.core.dependencies import get_current_user, get_user_service, require_roles
-from app.models.enums import RoleCode
-from app.models.user import User, UserStatus
+from app.models.enums import RoleCode, UserStatusCode
+from app.models.user import User
 from app.schemas.user import UserRead, UserUpdateByAdmin
 from app.services.user_service import UserService
 
@@ -13,7 +13,7 @@ admin_only = require_roles(RoleCode.ADMIN)
 
 @router.get("", response_model=list[UserRead], dependencies=[Depends(admin_only)])
 async def list_users(
-    status_filter: UserStatus | None = None,
+    status_filter: UserStatusCode | None = None,
     user_service: UserService = Depends(get_user_service),
 ) -> list[User]:
     return await user_service.list_users(status=status_filter)

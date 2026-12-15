@@ -1,22 +1,15 @@
 from datetime import datetime
-from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DDL, Boolean, DateTime, Enum, ForeignKey, String, event, func
+from sqlalchemy import DDL, Boolean, DateTime, ForeignKey, String, event, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.enums import UserStatusCode
+from app.models.user_status import UserStatus
 
 if TYPE_CHECKING:
     from app.models.role import Role
-
-
-class UserStatus(StrEnum):
-    """Статус подтверждения регистрации пользователя администратором."""
-
-    PENDING = "PENDING"
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
 
 
 class User(Base):
@@ -28,22 +21,20 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)
-    status: Mapped[UserStatus] = mapped_column(
-        Enum(
-            UserStatus,
-            name="user_status",
-            native_enum=False,
-            length=20,
-            create_constraint=True,
-        ),
-        nullable=False,
-        default=UserStatus.PENDING,
+    status_id: Mapped[int] = mapped_column(
+        ForeignKey("user_statuses.id"), nullable=False, server_default="1"
     )
+    registration_status: Mapped[UserStatus] = relationship(lazy="joined")
+
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     role: Mapped["Role"] = relationship(back_populates="users")
+
+    @property
+    def status(self) -> UserStatusCode:
+        return UserStatusCode(self.registration_status.code)
 
 
 # Администратор в системе только один. Частичный уникальный индекс здесь не
