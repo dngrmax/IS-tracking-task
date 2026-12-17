@@ -178,7 +178,7 @@ class AppController(QObject):
         expires = self._context.http_client.cookie_expiry()
         self._expiry_timer.stop()
         if expires is not None:
-            # QTimer accepts a signed 32-bit millisecond interval.
+            # QTimer принимает интервал в миллисекундах со знаком длиной 32 бита.
             remaining_ms = max(1, int((expires - time.time()) * 1000))
             self._expiry_timer.start(min(remaining_ms, 2_147_483_647))
 

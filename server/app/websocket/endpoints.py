@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 
 
 async def _close_when_token_expires(websocket: WebSocket, expires_at: datetime) -> None:
-    """Close one socket when the JWT used for it expires."""
+    """Закрывает сокет после истечения использованного для него JWT."""
     delay = max(0.0, (expires_at - datetime.now(timezone.utc)).total_seconds())
     await asyncio.sleep(delay)
     try:
@@ -46,8 +46,9 @@ async def websocket_endpoint(
 
     token_expires_at: datetime
     try:
-        # AuthService performs the account/status checks. Decode here as well
-        # to retain the validated exp for the lifetime timer after accept().
+        # AuthService проверяет учётную запись и её статус. Здесь токен также
+        # декодируется, чтобы сохранить проверенное время exp для таймера
+        # длительности соединения после accept().
         token_expires_at = decode_access_token(token).exp
         user = await get_auth_service(db, manager).get_current_user(token)
         user_id = user.id

@@ -1,11 +1,11 @@
-"""task_team_set_null: tasks.team_id -> ON DELETE SET NULL
+"""Обнуление tasks.team_id при удалении команды
 
 При удалении команды её задачи не удаляются и не блокируют удаление, а
 остаются "без команды".
 
-Revision ID: 0004
-Revises: 0003
-Create Date: 2026-10-02
+Идентификатор ревизии: 0004
+Предыдущая ревизия: 0003
+Дата создания: 2026-10-02
 """
 
 from typing import Sequence, Union

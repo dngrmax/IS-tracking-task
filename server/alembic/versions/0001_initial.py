@@ -1,8 +1,8 @@
-"""initial schema: roles, task_statuses, users, tasks
+"""Начальная схема: roles, task_statuses, users, tasks
 
-Revision ID: 0001
-Revises:
-Create Date: 2026-09-21
+Идентификатор ревизии: 0001
+Предыдущая ревизия:
+Дата создания: 2026-09-21
 
 """
 from typing import Sequence, Union

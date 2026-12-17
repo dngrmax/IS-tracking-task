@@ -1,8 +1,8 @@
-"""task_team: add nullable team_id to tasks
+"""Добавление необязательного поля team_id в tasks
 
-Revision ID: 0003
-Revises: 0002
-Create Date: 2026-09-22
+Идентификатор ревизии: 0003
+Предыдущая ревизия: 0002
+Дата создания: 2026-09-22
 
 """
 from typing import Sequence, Union

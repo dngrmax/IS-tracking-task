@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PostgreSQL custom-format backups and isolated restore checks for this project."""
+"""Резервные копии PostgreSQL в формате custom и проверка восстановления в изоляции."""
 from __future__ import annotations
 
 import argparse
@@ -36,7 +36,7 @@ def now():
 
 
 def command(argv, *, stdin=None, stdout=None, timeout=600):
-    """Never echo argv/env/stderr: database errors may contain private data."""
+    """Не выводим аргументы, окружение и stderr: ошибки БД могут содержать личные данные."""
     try:
         result = subprocess.run(argv, stdin=stdin, stdout=stdout if stdout is not None else subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=timeout, check=False)
@@ -121,7 +121,7 @@ def store(directory, source=None):
     if source is not None and config.get("source_identity") != source["identity"]:
         raise BackupError("Каталог привязан к другой базе: выберите отдельный каталог")
     if not (directory / "state.json").exists() and not any(directory.glob("backup-*.dump*")):
-        # Interrupted first initialization has no completed archives to lose.
+        # Если первая инициализация прервалась, готовых архивов ещё нет.
         atomic_json(directory / "state.json", {"successful_copies": 0, "verification_pending": False,
                                                 "last_verified": None})
     state = read_json(directory / "state.json")
@@ -154,7 +154,7 @@ def validate_manifest(value, config):
 
 
 def recover_store_operations(directory, config):
-    """Complete atomic publication, or roll back interrupted deletion, under the lock."""
+    """Под блокировкой завершаем публикацию или отменяем прерванное удаление."""
     for ticket in directory.glob(".prune-*.dump.json"):
         metadata = read_json(ticket)
         if not validate_manifest(metadata, config):
@@ -333,7 +333,7 @@ def verify_archive(directory, metadata, timeout):
         image = f"postgres:{major}"
     temporary = "task-tracker-restore-" + uuid.uuid4().hex
     created = False
-    # Own anonymous Docker volumes only: no production mount, no network, no published ports.
+    # Только временные тома Docker, без рабочих данных, сети и открытых портов.
     try:
         command(["docker", "run", "-d", "--rm", "--name", temporary, "--network", "none",
                  "--label", "task-tracker.restore-check=" + temporary, "--cpus", "1", "--memory", "1g",
@@ -396,7 +396,7 @@ def verify_and_record(directory, metadata, state, timeout):
     atomic_json(directory / (metadata["archive"] + ".json"), metadata)
     if metadata["sequence"] == state["successful_copies"]:
         state["verification_pending"] = False
-    # Manual checking an old archive must not replace the newest verified copy.
+    # Ручная проверка старого архива не должна вытеснять последнюю проверенную копию.
     current = state.get("last_verified")
     current_seq = int(current.split("-")[1]) if isinstance(current, str) and ARCHIVE.fullmatch(current) else -1
     if metadata["sequence"] >= current_seq:
@@ -431,7 +431,7 @@ def run_backup(args):
         recover_store_operations(directory, config)
         copies = manifests(directory, config)
         state["successful_copies"] = max([state["successful_copies"], *(copy["sequence"] for copy in copies)])
-        # Recover an interrupted scheduled check before permitting retention.
+        # До удаления старых копий завершаем прерванную плановую проверку.
         verified_through = max([0, *(copy["sequence"] for copy in copies
                                    if copy.get("verification", {}).get("status") == "passed")])
         if any(copy["sequence"] > verified_through

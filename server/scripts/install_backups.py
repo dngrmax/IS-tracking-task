@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Install the task-tracker backup as a user systemd timer.
+"""Установка пользовательского таймера systemd для резервного копирования.
 
-The installer only manages the two units whose names are derived from the
-deployment path and project name.  It deliberately does not run a backup
-while installing the timer.
+Установщик управляет только двумя юнитами, имена которых зависят от пути
+развёртывания и названия проекта. При установке таймера резервная копия
+не создаётся.
 """
 
 from __future__ import annotations
@@ -26,13 +26,13 @@ BACKUP_SCRIPT = SCRIPT_DIR / "backup.py"
 
 
 def _systemd_arg(value: str) -> str:
-    """Quote one ExecStart argument using systemd's command-line grammar."""
+    """Экранирует аргумент ExecStart по правилам systemd."""
     if "\n" in value or "\r" in value:
         raise ValueError("значения ExecStart не должны содержать переводы строк")
-    # Percent is a systemd specifier even inside quotes.  A doubled percent
-    # is the literal percent form.  Double quotes keep spaces and shell
-    # metacharacters as ordinary argument data; systemd does not invoke a
-    # shell for ExecStart.
+    # Даже внутри кавычек systemd обрабатывает % как начало спецификатора.
+    # Для буквального процента нужен %%. Двойные кавычки сохраняют пробелы
+    # и специальные символы в аргументе. При выполнении ExecStart systemd
+    # не запускает командную оболочку.
     escaped = (
         value.replace("\\", "\\\\")
         .replace('"', '\\"')
@@ -43,7 +43,7 @@ def _systemd_arg(value: str) -> str:
 
 
 def _systemd_assignment_path(value: str) -> str:
-    """Escape a path in a unit assignment (e.g. WorkingDirectory=)."""
+    """Экранирует путь в параметре юнита, например WorkingDirectory=."""
     if "\n" in value or "\r" in value:
         raise ValueError("пути systemd не должны содержать переводы строк")
     safe = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-")
@@ -138,7 +138,7 @@ def _resolve_options(args: argparse.Namespace) -> dict[str, object]:
 
 
 def _validate_backup_dir(directory: Path) -> None:
-    """Reject unsafe locations and unrelated existing data before install."""
+    """До установки исключаем небезопасные пути и каталоги с посторонними данными."""
     if directory.is_symlink():
         raise ValueError("каталог резервных копий не может быть символической ссылкой")
     if not directory.exists():

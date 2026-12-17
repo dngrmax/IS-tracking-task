@@ -1,4 +1,4 @@
-"""Move registration codes to a lookup table, preserving existing accounts."""
+"""Перенос статусов регистрации в справочник с сохранением учётных записей."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -26,7 +26,7 @@ def upgrade() -> None:
         UPDATE users AS u SET status_id = s.id
         FROM user_statuses AS s WHERE s.code = u.status
     """)
-    # SET NOT NULL aborts the transaction if any old code was not mapped.
+    # SET NOT NULL прервёт транзакцию, если для старого кода не нашлось статуса.
     op.alter_column("users", "status_id", nullable=False, server_default="1")
     op.create_foreign_key("fk_users_status_id", "users", "user_statuses", ["status_id"], ["id"])
     op.drop_constraint("ck_users_status", "users", type_="check")

@@ -1,4 +1,4 @@
-"""Invariants for the backup store (no Docker or PostgreSQL required)."""
+"""Проверки хранилища резервных копий без Docker и PostgreSQL."""
 
 from __future__ import annotations
 
@@ -255,8 +255,8 @@ def test_counter_persists_and_failed_fifth_check_blocks_retention_until_retry(tm
         return {"status": "passed", "checked_at": backup.now(), "table_counts": {}}
 
     monkeypatch.setattr(backup, "verify_archive", fake_verify)
-    # Keep all five copies while the scheduled verification is failed.  The
-    # retention pass is allowed again only after the next run verifies one.
+    # Сохраняем все пять копий после неудачной плановой проверки.
+    # Удаление разрешено только после успешной повторной проверки.
     args = run_args(path, keep=30, verify_every=5)
     for _ in range(4):
         result = backup.run_backup(args)
@@ -299,10 +299,10 @@ def test_failed_fifth_does_not_force_verification_on_every_later_run(tmp_path, m
         backup.run_backup(args)
     with pytest.raises(backup.BackupError):
         backup.run_backup(args)
-    backup.run_backup(args)  # sequence 6 retries the pending check and passes
+    backup.run_backup(args)  # шестой запуск успешно повторяет проверку
     for _ in range(3):
-        backup.run_backup(args)  # 7, 8, 9 must not retry sequence 5
-    backup.run_backup(args)  # sequence 10 is the next scheduled check
+        backup.run_backup(args)  # запуски 7–9 не должны повторять проверку пятой копии
+    backup.run_backup(args)  # десятый запуск — следующая плановая проверка
 
     assert checked == [5, 6, 10]
     config, state = backup.store(path)

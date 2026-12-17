@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Loopback-only REST/WS benchmark; requires --allow-write and an isolated DB.
+"""Локальный нагрузочный тест REST и WebSocket. Нужны --allow-write и отдельная БД.
 
-WS latency is request-start -> receipt: an upper bound on commit -> receipt.
-Preparation and real workload warmup are excluded from measured statistics.
+Задержка от начала запроса до получения события даёт верхнюю оценку задержки после фиксации транзакции.
+Подготовка и прогрев под нагрузкой в статистику не входят.
 """
 from __future__ import annotations
 

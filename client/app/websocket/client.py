@@ -115,7 +115,9 @@ class WebSocketClient(QObject):
             self.authentication_required.emit()
 
     def resume_after_authentication_probe(self, session_cookie: str) -> None:
-        """Continue with backoff after /auth/me confirms the current cookie."""
+        """Продолжает подключение с увеличивающейся задержкой после подтверждения
+        текущей cookie запросом /auth/me.
+        """
         if self._session_cookie != session_cookie or self._should_run:
             return
         self._terminal = False

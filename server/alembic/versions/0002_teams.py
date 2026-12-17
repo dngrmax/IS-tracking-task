@@ -1,8 +1,8 @@
-"""teams: replace users.manager_id with a proper teams/team_memberships model
+"""Замена users.manager_id таблицами teams и team_memberships
 
-Revision ID: 0002
-Revises: 0001
-Create Date: 2026-09-22
+Идентификатор ревизии: 0002
+Предыдущая ревизия: 0001
+Дата создания: 2026-09-22
 
 """
 from typing import Sequence, Union
