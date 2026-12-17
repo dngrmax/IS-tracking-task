@@ -109,6 +109,7 @@ class TaskService:
     async def update_task(self, current_user: User, task_id: int, data: TaskUpdate) -> Task:
         task = await self._get_task_or_404(task_id)
         fields_set = data.model_fields_set
+        previous_status_code = task.status.code
         # Прежние исполнитель и тимлид команды должны узнать, что задача у них пропала.
         previous_recipients = [task.assignee_id]
         if task.team_id is not None:
@@ -133,11 +134,12 @@ class TaskService:
 
         await self._tasks.commit()
         await self._tasks.refresh(task)
+        status_changed = previous_status_code != task.status.code
 
         logger.info("Задача обновлена id=%s пользователем=%s", task.id, current_user.login)
         recipients = await self._recipients(task, previous_recipients)
         await self._notify(TaskUpdatedEvent, task, recipients)
-        if "status_code" in fields_set:
+        if status_changed:
             await self._notify(TaskStatusChangedEvent, task, recipients)
         return task
 

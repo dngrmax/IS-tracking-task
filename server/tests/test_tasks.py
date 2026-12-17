@@ -805,3 +805,15 @@ async def test_task_events_reach_admins_team_lead_and_previous_assignee(
     event, recipients = sent[-1]
     assert event == "task.updated"
     assert {first.id, second.id, team_lead.id, admin.id} <= recipients
+
+    sent.clear()
+    edited = await client.patch(
+        f"/tasks/{task_id}", json={"description": "Правка описания", "status_code": "NEW"}
+    )
+    assert edited.status_code == 200
+    assert [event for event, _ in sent] == ["task.updated"]
+
+    sent.clear()
+    changed = await client.patch(f"/tasks/{task_id}", json={"status_code": "CANCELLED"})
+    assert changed.status_code == 200
+    assert [event for event, _ in sent] == ["task.updated", "task.status_changed"]
