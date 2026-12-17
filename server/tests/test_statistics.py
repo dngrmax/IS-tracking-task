@@ -11,8 +11,6 @@ from app.schemas.statistics import PeriodFilter, PeriodQuery
 from app.services.statistics_service import StatisticsService
 from tests.conftest import create_team, create_user
 
-pytestmark = pytest.mark.asyncio
-
 
 async def _login(client: AsyncClient, login: str, password: str = "password123") -> None:
     response = await client.post("/auth/login", json={"login": login, "password": password})

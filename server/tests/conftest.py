@@ -1,13 +1,14 @@
 import os
+import uuid
 from collections.abc import AsyncGenerator
 
 import pytest_asyncio
 
-# Settings читаются при импорте app — секрет обязан быть задан до этого.
-os.environ.setdefault("JWT_SECRET", "test-secret")
+# Настройки читаются при импорте приложения, поэтому секрет задаём заранее.
+os.environ.setdefault("JWT_SECRET", "test-only-signing-key-not-for-production")
 
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -28,16 +29,32 @@ TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://task_tracker:change_me@localhost:5432/task_tracker_test"
 )
 
-engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+# У каждого запуска собственная схема, в том числе на соединениях WebSocket.
+TEST_SCHEMA = f"test_{uuid.uuid4().hex}"
+engine = create_async_engine(
+    TEST_DATABASE_URL,
+    poolclass=NullPool,
+    connect_args={"server_settings": {"search_path": TEST_SCHEMA}},
+)
 TestSessionFactory = async_sessionmaker(bind=engine, expire_on_commit=False)
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _prepare_database() -> AsyncGenerator[None, None]:
     async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
+        await connection.execute(text(f'CREATE SCHEMA "{TEST_SCHEMA}"'))
         await connection.run_sync(Base.metadata.create_all)
 
+    try:
+        await _seed_reference_data()
+        yield
+    finally:
+        async with engine.begin() as connection:
+            await connection.execute(text(f'DROP SCHEMA "{TEST_SCHEMA}" CASCADE'))
+        await engine.dispose()
+
+
+async def _seed_reference_data() -> None:
     async with TestSessionFactory() as session:
         session.add_all(
             [
@@ -58,9 +75,6 @@ async def _prepare_database() -> AsyncGenerator[None, None]:
             ]
         )
         await session.commit()
-
-    yield
-    await engine.dispose()
 
 
 @pytest_asyncio.fixture
