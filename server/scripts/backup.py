@@ -304,6 +304,9 @@ SELECT json_build_object(
    'users',(SELECT count(*) FROM users),'tasks',(SELECT count(*) FROM tasks),
    'teams',(SELECT count(*) FROM teams),'team_memberships',(SELECT count(*) FROM team_memberships)),
  'alembic_revision',(SELECT string_agg(version_num,',') FROM alembic_version),
+ 'has_user_statuses',to_regclass('public.user_statuses') IS NOT NULL AND EXISTS (
+     SELECT 1 FROM information_schema.columns
+     WHERE table_schema='public' AND table_name='users' AND column_name='status_id'),
  'unvalidated_constraints',(SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace
                             WHERE n.nspname='public' AND NOT c.convalidated),
  'single_admin_trigger',EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_users_single_admin'
@@ -359,6 +362,9 @@ def verify_archive(directory, metadata, timeout):
                      "--single-transaction"], stdin=stream, stdout=subprocess.DEVNULL, timeout=timeout)
         result = json.loads(command(["docker", "exec", temporary, "psql", "-X", "-U", "restore_check",
                                     "-d", "restore_check", "-v", "ON_ERROR_STOP=1", "-Atc", RESTORE_SQL], timeout=30))
+        # Старые архивы до 0006 ещё содержат текстовое поле users.status.
+        if result.get("alembic_revision") == "0006" and not result.get("has_user_statuses"):
+            raise BackupError("Схема не соответствует ревизии 0006: нет user_statuses или users.status_id")
         if not result.get("alembic_revision") or result.get("unvalidated_constraints") != 0 or not result.get("single_admin_trigger"):
             raise BackupError("Восстановленная схема не прошла проверку Alembic/ограничений/триггера")
         return {"status": "passed", "checked_at": now(), "restore_image": image, **result}

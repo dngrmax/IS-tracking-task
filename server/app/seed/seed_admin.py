@@ -27,12 +27,13 @@ async def seed_admin() -> None:
         users = UserRepository(db)
         roles = RoleRepository(db)
 
+        # Читаем пользователя вместе со статусом до раннего выхода: та же схема нужна для входа.
+        existing = await users.get_by_login(settings.admin_login)
         admin_ids = await users.list_ids_by_role_code(RoleCode.ADMIN)
         if admin_ids:
             logger.info("Администратор уже существует (id=%s), пропускаем seed", admin_ids[0])
             return
 
-        existing =await users.get_by_login(settings.admin_login)
         if existing is None:
             existing = await users.get_by_email(settings.admin_email)
 
