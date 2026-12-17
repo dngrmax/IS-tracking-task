@@ -67,6 +67,17 @@ ORDER BY u.id
 
 
 def upgrade() -> None:
+    if op.get_context().as_sql:
+        # При генерации SQL нет соединения: выбираем лишних администраторов в самом запросе.
+        op.execute(
+            f"WITH extra AS ({EXTRA_ADMINS_SQL}) "
+            "UPDATE users SET role_id = (SELECT id FROM roles WHERE code = 'WORKER') "
+            "WHERE id IN (SELECT id FROM extra)"
+        )
+        op.execute(SINGLE_ADMIN_FUNCTION_SQL)
+        op.execute(SINGLE_ADMIN_TRIGGER_SQL)
+        return
+
     bind = op.get_bind()
     extra_admins = bind.execute(sa.text(EXTRA_ADMINS_SQL)).all()
     if extra_admins:
