@@ -17,6 +17,8 @@ services:
       retries: 10
 
   backend:
+    volumes:
+      - ./alembic/versions:/app/alembic/versions:ro
     build:
       context: .
       dockerfile: Dockerfile

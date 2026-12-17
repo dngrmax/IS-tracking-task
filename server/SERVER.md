@@ -411,7 +411,7 @@ HTTP request (например, POST /tasks)
 узкий способ связать сотрудника с тимлидом — допускал только одного тимлида на сотрудника) и
 создаёт `teams`/`team_memberships` — правильную модель многие-ко-многим для команд.
 
-Применить миграции:
+Применить миграции при запуске без Docker:
 
 ```bash
 alembic upgrade head
@@ -434,6 +434,10 @@ alembic upgrade head
 ---
 
 ## 10. Docker Compose: PostgreSQL и backend
+
+При каждом старте backend выполняет `alembic upgrade head` до запуска API. Каталог
+`alembic/versions` подключён только для чтения, поэтому новые миграции видны без пересборки.
+После изменения кода приложения или зависимостей нужен `docker compose up -d --build backend`.
 
 `docker-compose.yml` собирает и запускает PostgreSQL и backend. Backend подключается к базе
 по имени сервиса `postgres`, применяет миграции, создаёт первоначального администратора и
@@ -464,6 +468,7 @@ pip install -e ".[dev]"
 
 docker compose up -d --build    # собрать и поднять PostgreSQL и backend
 docker compose logs -f backend  # миграции и запуск видны в логах
+docker compose restart backend  # применить новые миграции без пересборки образа
 ```
 
 Для локального запуска без контейнера backend по-прежнему можно запустить вручную:
