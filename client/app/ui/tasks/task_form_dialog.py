@@ -75,6 +75,7 @@ class TaskFormDialog(QDialog):
         # список исполнителей сужается до её участников (сервер всё равно
         # проверяет, что исполнитель состоит в команде задачи).
         self._candidates: list[UserDto] | list[UserBriefDto] | None = None
+        self._teams_loaded = False
         self._team_member_ids: dict[int, set[int]] = {}
 
         self.setWindowTitle("Новая задача" if self._is_create else f"Задача №{task.id}")
@@ -94,7 +95,11 @@ class TaskFormDialog(QDialog):
 
         self._assignee_combo = QComboBox()
         self._assignee_combo.setEnabled(self._can_edit_fields)
-        self._assignee_combo.addItem("Загрузка сотрудников...", None)
+        if not self._can_edit_fields and self._task:
+            assignee = self._task.assignee
+            self._assignee_combo.addItem(f"{assignee.login} ({assignee.email})", assignee.id)
+        else:
+            self._assignee_combo.addItem("Загрузка сотрудников...", None)
 
         self._team_combo = QComboBox()
         self._team_combo.setEnabled(self._can_edit_fields)
@@ -112,8 +117,9 @@ class TaskFormDialog(QDialog):
         self._due_checkbox.toggled.connect(self._due_edit.setEnabled)
         if self._task and self._task.due_date:
             self._due_checkbox.setChecked(True)
-            self._due_edit.setDateTime(QDateTime(self._task.due_date))
-        self._due_checkbox.setEnabled(self._can_edit_fields)
+            self._due_edit.setDateTime(QDateTime(self._task.due_date.astimezone()))
+        self._due_edit.setEnabled(self._can_edit_fields and self._due_checkbox.isChecked())
+        self._initial_due = self._selected_due_date()
 
         self._status_combo = QComboBox()
         for status_code in TaskStatusCode:
@@ -258,6 +264,7 @@ class TaskFormDialog(QDialog):
                 self._team_combo.addItem(self._task.team.name, current_team_id)
                 self._team_combo.setCurrentIndex(self._team_combo.count() - 1)
         self._team_combo.blockSignals(False)
+        self._teams_loaded = True
         self._team_combo.currentIndexChanged.connect(lambda _i: self._refresh_assignee_combo())
         self._refresh_assignee_combo()
 
@@ -338,9 +345,13 @@ class TaskFormDialog(QDialog):
             assignee_id = self._assignee_combo.currentData()
             if assignee_id is not None:
                 kwargs["assignee_id"] = int(assignee_id)
-            kwargs["due_date"] = self._selected_due_date()
-            team_id = self._team_combo.currentData()
-            kwargs["team_id"] = int(team_id) if team_id is not None else None
+            due_date = self._selected_due_date()
+            if due_date != self._initial_due:
+                kwargs["due_date"] = due_date
+            # Пока список загружается или недоступен, None не означает «Без команды».
+            if self._teams_loaded:
+                team_id = self._team_combo.currentData()
+                kwargs["team_id"] = int(team_id) if team_id is not None else None
 
         run_async(
             self._context.thread_pool,
