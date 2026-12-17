@@ -100,6 +100,8 @@ class TeamsWidget(QWidget):
         members_header = self._members_table.horizontalHeader()
         members_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         members_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        # До первого щелчка по заголовку сохраняем порядок вставки.
+        members_header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         self._members_table.setSortingEnabled(True)
         self._members_table.itemSelectionChanged.connect(self._update_action_buttons)
 
@@ -176,7 +178,7 @@ class TeamsWidget(QWidget):
                 self._members_label.setText("Выберите команду слева")
                 return
             self._members_label.setText(f"Участники команды «{team.name}»")
-            for member in team.members:
+            for member in sorted(team.members, key=lambda member: member.id != team.team_lead.id):
                 row = self._members_table.rowCount()
                 self._members_table.insertRow(row)
                 id_item = SortableTableItem(str(member.id), member.id)

@@ -191,7 +191,9 @@ class UsersWidget(QWidget):
         self._reject_button.setEnabled(is_pending)
         # Администратор в системе один: его роль не меняется, а роль ADMIN не назначается.
         self._role_button.setEnabled(user is not None and user.role.code != RoleCode.ADMIN)
-        self._deactivate_button.setEnabled(user is not None and user.is_active)
+        self._deactivate_button.setEnabled(
+            user is not None and user.is_active and user.role.code != RoleCode.ADMIN
+        )
         self._reactivate_button.setEnabled(user is not None and not user.is_active)
 
     def _on_approve(self) -> None:

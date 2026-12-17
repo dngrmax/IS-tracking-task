@@ -78,6 +78,8 @@ class MyTeamWidget(QWidget):
         members_header = self._members_table.horizontalHeader()
         members_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         members_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        # До первого щелчка по заголовку сохраняем порядок вставки.
+        members_header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         self._members_table.setSortingEnabled(True)
 
         right = QVBoxLayout()
@@ -143,9 +145,10 @@ class MyTeamWidget(QWidget):
                 self._members_label.setText("Выберите команду слева")
                 return
             self._members_label.setText(f"Участники команды «{team.name}»")
-            for member in team.members:
+            for member in sorted(team.members, key=lambda member: member.id != team.team_lead.id):
                 row = self._members_table.rowCount()
                 self._members_table.insertRow(row)
                 self._members_table.setItem(row, 0, SortableTableItem(str(member.id), member.id))
-                self._members_table.setItem(row, 1, QTableWidgetItem(member.login))
+                login = f"{member.login} (тимлид)" if member.id == team.team_lead.id else member.login
+                self._members_table.setItem(row, 1, QTableWidgetItem(login))
                 self._members_table.setItem(row, 2, QTableWidgetItem(member.email))
